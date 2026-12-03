@@ -10,6 +10,7 @@ import { pollingTriggers } from './triggers/polling.js';
 import { createPost } from './creates/post.js';
 import { createPostsBatch } from './creates/postBatch.js';
 import { attachMedia, deletePost, updatePost } from './creates/postEdits.js';
+import { addNote, approvePost, rejectPost } from './creates/approvals.js';
 
 const byKey = <T extends { key: string }>(items: T[]) => Object.fromEntries(items.map((item) => [item.key, item]));
 
@@ -25,5 +26,5 @@ export default defineApp({
 
   triggers: byKey([...hookTriggers, ...pollingTriggers, ...dropdowns]),
 
-  creates: byKey([createPost, createPostsBatch, updatePost, deletePost, attachMedia]),
+  creates: byKey([createPost, createPostsBatch, updatePost, deletePost, attachMedia, approvePost, rejectPost, addNote]),
 });
