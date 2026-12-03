@@ -6,6 +6,7 @@ import authentication from './authentication.js';
 import { befores, afters } from './middleware.js';
 import { dropdowns } from './dropdowns/index.js';
 import { hookTriggers } from './triggers/hooks.js';
+import { pollingTriggers } from './triggers/polling.js';
 
 const byKey = <T extends { key: string }>(items: T[]) => Object.fromEntries(items.map((item) => [item.key, item]));
 
@@ -19,7 +20,7 @@ export default defineApp({
   beforeRequest: [...befores],
   afterResponse: [...afters],
 
-  triggers: byKey([...hookTriggers, ...dropdowns]),
+  triggers: byKey([...hookTriggers, ...pollingTriggers, ...dropdowns]),
 
   creates: {},
 });
