@@ -1,6 +1,6 @@
 import type { Bundle, PlainInputField, ZObject } from 'zapier-platform-core';
 
-import { apiUrl } from './constants.js';
+import { apiUrl } from '@/constants.js';
 
 type Raw = Record<string, any>;
 

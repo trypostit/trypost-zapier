@@ -1,6 +1,6 @@
 import type { Authentication, Bundle, ZObject } from 'zapier-platform-core';
 
-import { apiUrl } from './constants.js';
+import { apiUrl } from '@/constants.js';
 
 const test = async (z: ZObject, _bundle: Bundle) => {
   const response = await z.request({ url: apiUrl('/workspace') });

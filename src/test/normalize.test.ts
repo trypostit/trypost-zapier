@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { htmlToText, normalizeAccount, normalizeIdea, normalizeLabel, normalizePost, toIso } from '../normalize.js';
-import { restAccount, restIdea, restLabel, restPost, webhookPost } from './fixtures/posts.js';
+import { htmlToText, normalizeAccount, normalizeIdea, normalizeLabel, normalizePost, toIso } from '@/normalize.js';
+import { restAccount, restIdea, restLabel, restPost, webhookPost } from '@/test/fixtures/posts.js';
 
 describe('normalizePost', () => {
   it('normalizes a webhook post', () => {

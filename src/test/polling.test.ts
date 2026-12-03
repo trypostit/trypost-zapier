@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { normalizeAccount, normalizeIdea } from '../normalize.js';
-import { restAccount, restIdea, restPost } from './fixtures/posts.js';
-import { App, api, appTester, bundleWith } from './helpers.js';
+import { normalizeAccount, normalizeIdea } from '@/normalize.js';
+import { restAccount, restIdea, restPost } from '@/test/fixtures/posts.js';
+import { App, api, appTester, bundleWith } from '@/test/helpers.js';
 
 const page = (data: unknown[], current = 1, last = 1) => ({ data, links: {}, meta: { current_page: current, last_page: last } });
 

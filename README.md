@@ -108,7 +108,7 @@ Requires Node.js 22.
 
 ```bash
 npm install
-npm test                          # builds and runs every test against a mocked TryPost API
+npm test                          # builds (tsc + tsc-alias) and runs every test against a mocked TryPost API
 npx zapier-platform validate      # checks the app the way Zapier does
 ```
 

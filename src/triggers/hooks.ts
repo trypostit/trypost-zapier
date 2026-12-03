@@ -1,6 +1,6 @@
 import type { Bundle, ZObject } from 'zapier-platform-core';
 
-import { latestPosts, makePostHookTrigger, subscribeHook, unsubscribeHook, verifiedBody } from './postHook.js';
+import { latestPosts, makePostHookTrigger, subscribeHook, unsubscribeHook, verifiedBody } from '@/triggers/postHook.js';
 
 export const postCreated = makePostHookTrigger({
   key: 'post_created',

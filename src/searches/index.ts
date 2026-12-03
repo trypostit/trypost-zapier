@@ -1,9 +1,9 @@
 import type { Bundle, InputField, ZObject } from 'zapier-platform-core';
 
-import { apiUrl } from '../constants.js';
-import { channelField, fetchAllPages, filled } from '../fields.js';
-import { normalizeAccount, normalizeIdea, normalizeLabel, normalizePost } from '../normalize.js';
-import { accountSample, ideaSample, labelSample, postSample } from '../samples.js';
+import { apiUrl } from '@/constants.js';
+import { channelField, fetchAllPages, filled } from '@/fields.js';
+import { normalizeAccount, normalizeIdea, normalizeLabel, normalizePost } from '@/normalize.js';
+import { accountSample, ideaSample, labelSample, postSample } from '@/samples.js';
 
 type Raw = Record<string, any>;
 

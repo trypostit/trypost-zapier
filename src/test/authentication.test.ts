@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { App, api, appTester, bundleWith } from './helpers.js';
+import { App, api, appTester, bundleWith } from '@/test/helpers.js';
 
 describe('authentication', () => {
   it('test passes and labels the connection with the workspace name', async () => {

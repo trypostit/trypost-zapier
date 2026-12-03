@@ -1,10 +1,10 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Bundle, ZObject } from 'zapier-platform-core';
 
-import { apiUrl } from '../constants.js';
-import { channelField } from '../fields.js';
-import { normalizePost } from '../normalize.js';
-import { postSample } from '../samples.js';
+import { apiUrl } from '@/constants.js';
+import { channelField } from '@/fields.js';
+import { normalizePost } from '@/normalize.js';
+import { postSample } from '@/samples.js';
 
 type Raw = Record<string, any>;
 

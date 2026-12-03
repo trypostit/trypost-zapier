@@ -1,9 +1,9 @@
 import type { ZObject } from 'zapier-platform-core';
 
-import { apiUrl } from '../constants.js';
-import { fetchAllPages } from '../fields.js';
-import { normalizeAccount, normalizeIdea, normalizePost, toIso } from '../normalize.js';
-import { accountSample, ideaSample, postSample } from '../samples.js';
+import { apiUrl } from '@/constants.js';
+import { fetchAllPages } from '@/fields.js';
+import { normalizeAccount, normalizeIdea, normalizePost, toIso } from '@/normalize.js';
+import { accountSample, ideaSample, postSample } from '@/samples.js';
 
 type Raw = Record<string, any>;
 

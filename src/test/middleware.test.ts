@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { App, api, appTester, bundleWith } from './helpers.js';
+import { App, api, appTester, bundleWith } from '@/test/helpers.js';
 
 const callApi = () => appTester(App.authentication.test, bundleWith());
 

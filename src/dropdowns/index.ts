@@ -1,9 +1,9 @@
 import type { Bundle, ZObject } from 'zapier-platform-core';
 
-import { apiUrl } from '../constants.js';
-import { fetchAllPages, findAccount } from '../fields.js';
-import { htmlToText } from '../normalize.js';
-import { makeDropdown, makePagedDropdown } from './makeDropdown.js';
+import { apiUrl } from '@/constants.js';
+import { fetchAllPages, findAccount } from '@/fields.js';
+import { htmlToText } from '@/normalize.js';
+import { makeDropdown, makePagedDropdown } from '@/dropdowns/makeDropdown.js';
 
 type Raw = Record<string, any>;
 

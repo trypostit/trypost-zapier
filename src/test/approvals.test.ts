@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { normalizePost } from '../normalize.js';
-import { restPost } from './fixtures/posts.js';
-import { App, api, appTester, bundleWith } from './helpers.js';
+import { normalizePost } from '@/normalize.js';
+import { restPost } from '@/test/fixtures/posts.js';
+import { App, api, appTester, bundleWith } from '@/test/helpers.js';
 
 describe('approvals and notes', () => {
   it('approve without options sends an empty body', async () => {

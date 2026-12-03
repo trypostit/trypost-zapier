@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { normalizeIdea, normalizeLabel } from '../normalize.js';
-import { restIdea, restLabel } from './fixtures/posts.js';
-import { App, api, appTester, bundleWith } from './helpers.js';
+import { normalizeIdea, normalizeLabel } from '@/normalize.js';
+import { restIdea, restLabel } from '@/test/fixtures/posts.js';
+import { App, api, appTester, bundleWith } from '@/test/helpers.js';
 
 describe('ideas and labels', () => {
   it('create idea sends the filled fields', async () => {

@@ -1,10 +1,10 @@
 import type { Bundle, InputField, ZObject } from 'zapier-platform-core';
 
-import { apiUrl } from '../constants.js';
-import { normalizePost, toIso } from '../normalize.js';
-import { postSample } from '../samples.js';
-import { toUtc } from './post.js';
-import { postIdField } from './postEdits.js';
+import { apiUrl } from '@/constants.js';
+import { normalizePost, toIso } from '@/normalize.js';
+import { postSample } from '@/samples.js';
+import { toUtc } from '@/creates/post.js';
+import { postIdField } from '@/creates/postEdits.js';
 
 type Raw = Record<string, any>;
 

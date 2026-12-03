@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import packageJson from '../../package.json' with { type: 'json' };
-import { App } from './helpers.js';
+import { App } from '@/test/helpers.js';
 
 const operations = () => [
   ...Object.values(App.triggers ?? {}),

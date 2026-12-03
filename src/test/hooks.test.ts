@@ -1,9 +1,9 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
-import { normalizePost } from '../normalize.js';
-import { webhookPost } from './fixtures/posts.js';
-import { App, api, appTester, bundleWith } from './helpers.js';
+import { normalizePost } from '@/normalize.js';
+import { webhookPost } from '@/test/fixtures/posts.js';
+import { App, api, appTester, bundleWith } from '@/test/helpers.js';
 
 const SECRET = 's3cret';
 const sign = (content: string) => createHmac('sha256', SECRET).update(content).digest('hex');

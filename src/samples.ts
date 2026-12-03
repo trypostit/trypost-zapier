@@ -1,4 +1,4 @@
-import { normalizeAccount, normalizeIdea, normalizeLabel, normalizePost } from './normalize.js';
+import { normalizeAccount, normalizeIdea, normalizeLabel, normalizePost } from '@/normalize.js';
 
 const account = {
   id: '9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f',

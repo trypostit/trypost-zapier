@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { scheduleFields } from '../creates/post.js';
-import { normalizePost } from '../normalize.js';
-import { restPost } from './fixtures/posts.js';
-import { App, api, appTester, bundleWith } from './helpers.js';
+import { scheduleFields } from '@/creates/post.js';
+import { normalizePost } from '@/normalize.js';
+import { restPost } from '@/test/fixtures/posts.js';
+import { App, api, appTester, bundleWith } from '@/test/helpers.js';
 
 const perform = () => App.creates.create_post.operation.perform;
 

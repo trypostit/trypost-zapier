@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import postMetrics from './fixtures/postMetrics.json' with { type: 'json' };
-import workspaceAnalytics from './fixtures/workspaceAnalytics.json' with { type: 'json' };
-import { App, api, appTester, bundleWith } from './helpers.js';
+import postMetrics from '@/test/fixtures/postMetrics.json' with { type: 'json' };
+import workspaceAnalytics from '@/test/fixtures/workspaceAnalytics.json' with { type: 'json' };
+import { App, api, appTester, bundleWith } from '@/test/helpers.js';
 
 describe('metrics and analytics', () => {
   it('post metrics take each value', async () => {

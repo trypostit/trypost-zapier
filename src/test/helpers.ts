@@ -2,7 +2,7 @@ import nock from 'nock';
 import zapier from 'zapier-platform-core';
 import { afterEach } from 'vitest';
 
-import App from '../index.js';
+import App from '@/index.js';
 
 export const API = 'https://app.trypost.it/api';
 

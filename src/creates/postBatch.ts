@@ -1,10 +1,10 @@
 import type { Bundle, InputField, ZObject } from 'zapier-platform-core';
 
-import { apiUrl } from '../constants.js';
-import { channelField, labelsField, mediaUrlsField, metaJsonField } from '../fields.js';
-import { normalizePost } from '../normalize.js';
-import { postSample } from '../samples.js';
-import { buildPostBody, scheduleFields, statusField } from './post.js';
+import { apiUrl } from '@/constants.js';
+import { channelField, labelsField, mediaUrlsField, metaJsonField } from '@/fields.js';
+import { normalizePost } from '@/normalize.js';
+import { postSample } from '@/samples.js';
+import { buildPostBody, scheduleFields, statusField } from '@/creates/post.js';
 
 type Raw = Record<string, any>;
 

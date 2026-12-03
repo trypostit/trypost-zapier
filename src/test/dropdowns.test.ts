@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildMeta, networkFields } from '../fields.js';
-import { App, api, appTester, bundleWith } from './helpers.js';
+import { buildMeta, networkFields } from '@/fields.js';
+import { App, api, appTester, bundleWith } from '@/test/helpers.js';
 
 const page = (data: unknown[], current: number, last: number) => ({
   data,
