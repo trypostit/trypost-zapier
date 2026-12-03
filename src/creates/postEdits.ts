@@ -14,7 +14,8 @@ export const postIdField: PlainInputField = {
   key: 'post_id',
   label: 'Post ID',
   required: true,
-  helpText: 'Use the ID from a TryPost trigger or the Find Post search.',
+  dynamic: 'post_list.id.name',
+  helpText: 'Pick a post, or use the ID from a TryPost trigger or the Find Post search.',
 };
 
 export const updatePost = {

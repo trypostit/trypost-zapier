@@ -2,7 +2,8 @@ import type { Bundle, ZObject } from 'zapier-platform-core';
 
 import { apiUrl } from '../constants.js';
 import { fetchAllPages, findAccount } from '../fields.js';
-import { makeDropdown } from './makeDropdown.js';
+import { htmlToText } from '../normalize.js';
+import { makeDropdown, makePagedDropdown } from './makeDropdown.js';
 
 type Raw = Record<string, any>;
 
@@ -62,7 +63,35 @@ export const tiktokPrivacyList = makeDropdown('tiktok_privacy_list', 'TikTok Pri
   })),
 );
 
+const PREVIEW_LENGTH = 40;
+
+const preview = (html: string | null): string => {
+  const text = htmlToText(html).replace(/\s+/g, ' ');
+
+  return text.length > PREVIEW_LENGTH ? `${text.slice(0, PREVIEW_LENGTH)}…` : text;
+};
+
+const pageOf = async (z: ZObject, bundle: Bundle, path: string): Promise<Raw[]> => {
+  const page = Number((bundle.meta as Raw | undefined)?.page ?? 0) + 1;
+  const response = await z.request({ url: apiUrl(path), params: { page } });
+
+  return (response.data as { data: Raw[] }).data;
+};
+
+export const postList = makePagedDropdown('post_list', 'Post', async (z, bundle) =>
+  (await pageOf(z, bundle, '/posts')).map((post) => ({
+    id: post.id,
+    name: `${post.platform ?? 'draft'} · ${post.display_name ?? 'No channel'}: ${preview(post.content)}`,
+  })),
+);
+
+export const ideaList = makePagedDropdown('idea_list', 'Idea', async (z, bundle) =>
+  (await pageOf(z, bundle, '/ideas')).map((idea) => ({ id: idea.id, name: idea.title ?? idea.id })),
+);
+
 export const dropdowns = [
+  postList,
+  ideaList,
   channelList,
   labelList,
   ideaStageList,

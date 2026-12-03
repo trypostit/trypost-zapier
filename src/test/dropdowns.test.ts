@@ -122,3 +122,24 @@ describe('buildMeta', () => {
     ).rejects.toThrow(/Network settings must be a JSON object/);
   });
 });
+
+describe('record dropdowns', () => {
+  it('post_list names posts by channel and text', async () => {
+    api()
+      .get('/posts')
+      .query({ page: '1' })
+      .reply(200, page([{ id: 'p1', content: '<p>Launch day is here, with a long text that goes on</p>', display_name: 'Acme', platform: 'x' }], 1, 1));
+
+    const result = await appTester(App.triggers.post_list.operation.perform, bundleWith({}, { meta: { page: 0 } }));
+
+    expect(result).toEqual([{ id: 'p1', name: 'x · Acme: Launch day is here, with a long text tha…' }]);
+  });
+
+  it('idea_list names ideas by title', async () => {
+    api().get('/ideas').query({ page: '2' }).reply(200, page([{ id: 'i1', title: 'Holiday campaign' }], 2, 3));
+
+    const result = await appTester(App.triggers.idea_list.operation.perform, bundleWith({}, { meta: { page: 1 } }));
+
+    expect(result).toEqual([{ id: 'i1', name: 'Holiday campaign' }]);
+  });
+});
