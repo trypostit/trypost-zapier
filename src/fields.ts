@@ -1,4 +1,4 @@
-import type { Bundle, ZObject } from 'zapier-platform-core';
+import type { Bundle, PlainInputField, ZObject } from 'zapier-platform-core';
 
 import { apiUrl } from './constants.js';
 
@@ -31,7 +31,7 @@ export const findAccount = async (z: ZObject, accountId: unknown): Promise<Raw |
   return accounts.find((account) => account.id === accountId);
 };
 
-export const channelField = {
+export const channelField: PlainInputField = {
   key: 'social_account_id',
   label: 'Channel',
   required: true,
@@ -40,21 +40,21 @@ export const channelField = {
   helpText: 'The connected social account to post on.',
 };
 
-export const labelsField = {
+export const labelsField: PlainInputField = {
   key: 'label_ids',
   label: 'Labels',
   list: true,
   dynamic: 'label_list.id.name',
 };
 
-export const mediaUrlsField = {
+export const mediaUrlsField: PlainInputField = {
   key: 'media_urls',
   label: 'Media URLs',
   list: true,
   helpText: 'Public URLs of images, videos or PDFs, in order. TryPost downloads them.',
 };
 
-export const metaJsonField = {
+export const metaJsonField: PlainInputField = {
   key: 'meta_json',
   label: 'Network Settings (JSON)',
   type: 'text',
@@ -62,7 +62,7 @@ export const metaJsonField = {
     'Advanced. A JSON object with settings for the channel network, such as polls, thread replies or a first comment. See [network settings](https://docs.trypost.it/api-reference/posts/create-post).',
 };
 
-const NETWORK_FIELDS: Record<string, Raw> = {
+const NETWORK_FIELDS: Record<string, PlainInputField> = {
   pinterest: {
     key: 'board_id',
     label: 'Pinterest Board',
@@ -90,7 +90,7 @@ const NETWORK_FIELDS: Record<string, Raw> = {
 
 const META_KEYS = ['board_id', 'channel_id', 'privacy_level', 'title'];
 
-export const networkFields = async (z: ZObject, bundle: Bundle) => {
+export const networkFields = async (z: ZObject, bundle: Bundle): Promise<PlainInputField[]> => {
   const account = await findAccount(z, bundle.inputData.social_account_id);
   const field = account ? NETWORK_FIELDS[account.platform] : undefined;
 
