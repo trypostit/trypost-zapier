@@ -1,28 +1,8 @@
-type Raw = Record<string, any>;
-
-export type LabelRef = { id: string; name: string };
-
-export type Post = {
-  id: string;
-  status: string | null;
-  publish_status: string | null;
-  content: string;
-  content_text: string;
-  content_type: string | null;
-  channel_id: string | null;
-  network: string | null;
-  channel_name: string | null;
-  channel_username: string | null;
-  scheduled_at: string | null;
-  published_at: string | null;
-  permalink: string | null;
-  error_message: string | null;
-  labels: LabelRef[];
-  label_names: string;
-  author_name: string | null;
-  created_at: string | null;
-  updated_at: string | null;
-};
+import type { ApiRecord } from '@/types/api.js';
+import type { Idea } from '@/types/idea.js';
+import type { Label, LabelRef } from '@/types/label.js';
+import type { Post } from '@/types/post.js';
+import type { SocialAccount } from '@/types/socialAccount.js';
 
 const ENTITIES: Record<string, string> = {
   '&amp;': '&',
@@ -56,10 +36,10 @@ export const htmlToText = (html: string | null | undefined): string => {
     .trim();
 };
 
-const labelRefs = (labels: Raw[] | null | undefined): LabelRef[] =>
+const labelRefs = (labels: ApiRecord[] | null | undefined): LabelRef[] =>
   (labels ?? []).map((label) => ({ id: label.id, name: label.name }));
 
-export const normalizePost = (raw: Raw): Post => {
+export const normalizePost = (raw: ApiRecord): Post => {
   const account = raw.social_account ?? null;
   const labels = labelRefs(raw.labels);
 
@@ -86,7 +66,7 @@ export const normalizePost = (raw: Raw): Post => {
   };
 };
 
-export const normalizeIdea = (raw: Raw) => {
+export const normalizeIdea = (raw: ApiRecord): Idea => {
   const labels = labelRefs(raw.labels);
 
   return {
@@ -101,7 +81,7 @@ export const normalizeIdea = (raw: Raw) => {
   };
 };
 
-export const normalizeAccount = (raw: Raw) => ({
+export const normalizeAccount = (raw: ApiRecord): SocialAccount => ({
   id: raw.id,
   network: raw.platform ?? null,
   name: raw.display_name ?? null,
@@ -111,7 +91,7 @@ export const normalizeAccount = (raw: Raw) => ({
   timezone: raw.timezone ?? null,
 });
 
-export const normalizeLabel = (raw: Raw) => ({
+export const normalizeLabel = (raw: ApiRecord): Label => ({
   id: raw.id,
   name: raw.name,
   color: raw.color ?? null,

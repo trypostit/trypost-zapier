@@ -5,8 +5,7 @@ import { labelsField, mediaUrlsField, metaJsonField } from '@/fields.js';
 import { normalizePost } from '@/normalize.js';
 import { postSample } from '@/samples.js';
 import { buildPostBody, scheduleFields, statusField } from '@/creates/post.js';
-
-type Raw = Record<string, any>;
+import type { ApiRecord } from '@/types/api.js';
 
 const MAX_MEDIA_URLS = 10;
 
@@ -35,10 +34,10 @@ export const updatePost = {
       metaJsonField,
     ] as InputField[],
     perform: async (z: ZObject, bundle: Bundle) => {
-      const { post_id: postId, ...fields } = bundle.inputData as Raw;
+      const { post_id: postId, ...fields } = bundle.inputData as ApiRecord;
       const response = await z.request({ url: apiUrl(`/posts/${postId}`), method: 'PUT', body: buildPostBody(z, fields) });
 
-      return normalizePost(response.data as Raw);
+      return normalizePost(response.data as ApiRecord);
     },
     sample: postSample,
   },
@@ -77,7 +76,7 @@ export const attachMedia = {
         method: 'POST',
         body: { urls: urls.map((url) => ({ url })) },
       });
-      const { post, attached_count: attachedCount } = response.data as Raw;
+      const { post, attached_count: attachedCount } = response.data as ApiRecord;
 
       return { ...normalizePost(post), attached_count: attachedCount };
     },

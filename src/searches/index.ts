@@ -4,8 +4,7 @@ import { apiUrl } from '@/constants.js';
 import { channelField, fetchAllPages, filled } from '@/fields.js';
 import { normalizeAccount, normalizeIdea, normalizeLabel, normalizePost } from '@/normalize.js';
 import { accountSample, ideaSample, labelSample, postSample } from '@/samples.js';
-
-type Raw = Record<string, any>;
+import type { ApiRecord, Paginated } from '@/types/api.js';
 
 const FIND_IDEA_MAX_PAGES = 5;
 
@@ -35,8 +34,8 @@ export const findPost = {
       { ...channelField, required: false, altersDynamicFields: false, helpText: 'Only posts on this channel.' },
     ] as InputField[],
     perform: async (z: ZObject, bundle: Bundle) => {
-      const input = bundle.inputData as Raw;
-      const params: Raw = {};
+      const input = bundle.inputData as ApiRecord;
+      const params: ApiRecord = {};
 
       if (filled(input.search)) {
         params.search = input.search;
@@ -51,7 +50,7 @@ export const findPost = {
       }
 
       const response = await z.request({ url: apiUrl('/posts'), params });
-      const [first] = (response.data as { data: Raw[] }).data;
+      const [first] = (response.data as Paginated).data;
 
       return first ? [normalizePost(first)] : [];
     },
@@ -73,7 +72,7 @@ export const findIdea = {
 
       for (let page = 1; page <= FIND_IDEA_MAX_PAGES; page += 1) {
         const response = await z.request({ url: apiUrl('/ideas'), params: { page } });
-        const body = response.data as { data: Raw[]; meta: { last_page: number } };
+        const body = response.data as Paginated;
         const match = body.data.find((idea) => String(idea.title ?? '').toLowerCase().includes(wanted));
 
         if (match) {

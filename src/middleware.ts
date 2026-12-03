@@ -1,8 +1,6 @@
-import type { BeforeRequestMiddleware, Bundle, HttpRequestOptionsWithUrl, HttpResponse, ZObject } from 'zapier-platform-core';
+import type { BeforeRequestMiddleware, Bundle, HttpResponse, ZObject } from 'zapier-platform-core';
 
-type TryPostRequest = HttpRequestOptionsWithUrl & { allowStatuses?: number[] };
-
-type ErrorBody = { message?: string; errors?: Record<string, string[]> };
+import type { ErrorBody, TryPostRequest } from '@/types/api.js';
 
 const STATUS_MESSAGES: Record<number, string> = {
   401: 'TryPost refused the API key. Create a new one in TryPost → Settings → Integrations → API and reconnect.',

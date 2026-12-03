@@ -3,8 +3,7 @@ import type { Bundle, InputField, ZObject } from 'zapier-platform-core';
 import { apiUrl } from '@/constants.js';
 import { channelField, filled, labelsField } from '@/fields.js';
 import { postIdField } from '@/creates/postEdits.js';
-
-type Raw = Record<string, any>;
+import type { ApiRecord } from '@/types/api.js';
 
 const SNAPSHOT_COUNTS = [
   'reactions_count',
@@ -20,10 +19,10 @@ const SNAPSHOT_COUNTS = [
 
 const SUMMARY_METRICS = ['posts', 'followers', 'net_followers', 'reactions', 'comments', 'engagement_rate', 'views', 'impressions', 'clicks', 'reposts', 'quotes', 'reach', 'shares', 'saves', 'watch_time_minutes', 'average_watch_time_seconds', 'follows_gained'];
 
-export const flattenPostMetrics = (raw: Raw): Raw => {
+export const flattenPostMetrics = (raw: ApiRecord): ApiRecord => {
   const metrics = raw.metrics ?? {};
   const snapshot = metrics.snapshot ?? {};
-  const output: Raw = {
+  const output: ApiRecord = {
     post_id: raw.post_id,
     network: raw.platform ?? null,
     publish_status: raw.publish_status ?? null,
@@ -36,17 +35,17 @@ export const flattenPostMetrics = (raw: Raw): Raw => {
     output[key] = snapshot[key] ?? null;
   }
 
-  for (const [name, metric] of Object.entries((metrics.metrics ?? {}) as Raw)) {
+  for (const [name, metric] of Object.entries((metrics.metrics ?? {}) as ApiRecord)) {
     output[name] = metric?.value ?? null;
   }
 
   return output;
 };
 
-export const flattenAnalytics = (raw: Raw): Raw => {
-  const output: Raw = { start: raw.range?.start ?? null, end: raw.range?.end ?? null };
+export const flattenAnalytics = (raw: ApiRecord): ApiRecord => {
+  const output: ApiRecord = { start: raw.range?.start ?? null, end: raw.range?.end ?? null };
 
-  for (const [name, entry] of Object.entries((raw.summary ?? {}) as Raw)) {
+  for (const [name, entry] of Object.entries((raw.summary ?? {}) as ApiRecord)) {
     output[`${name}_value`] = entry?.value ?? null;
     output[`${name}_previous`] = entry?.previous ?? null;
     output[`${name}_change`] = entry?.change ?? null;
@@ -72,7 +71,7 @@ export const getPostMetrics = {
     perform: async (z: ZObject, bundle: Bundle) => {
       const response = await z.request({ url: apiUrl(`/posts/${bundle.inputData.post_id}/metrics`) });
 
-      return flattenPostMetrics(response.data as Raw);
+      return flattenPostMetrics(response.data as ApiRecord);
     },
     sample: {
       post_id: '9d3c1f2a-6b4e-4c8a-9f1e-2a7b5c8d0e41',
@@ -122,8 +121,8 @@ export const getWorkspaceAnalytics = {
       { ...labelsField, helpText: 'Only posts with these labels.' },
     ] as InputField[],
     perform: async (z: ZObject, bundle: Bundle) => {
-      const input = bundle.inputData as Raw;
-      const params: Raw = { range: input.range || '30d' };
+      const input = bundle.inputData as ApiRecord;
+      const params: ApiRecord = { range: input.range || '30d' };
 
       if (params.range === 'custom') {
         params.start = toDate(input.start);
@@ -140,7 +139,7 @@ export const getWorkspaceAnalytics = {
 
       const response = await z.request({ url: apiUrl('/analytics'), params });
 
-      return flattenAnalytics(response.data as Raw);
+      return flattenAnalytics(response.data as ApiRecord);
     },
     sample: {
       start: '2026-10-02',

@@ -5,8 +5,7 @@ import { normalizePost, toIso } from '@/normalize.js';
 import { postSample } from '@/samples.js';
 import { toUtc } from '@/creates/post.js';
 import { postIdField } from '@/creates/postEdits.js';
-
-type Raw = Record<string, any>;
+import type { ApiRecord } from '@/types/api.js';
 
 const isTrue = (value: unknown): boolean => value === true || value === 'true' || value === 'yes';
 
@@ -28,7 +27,7 @@ export const approvePost = {
         throw new z.errors.Error('Choose publish now or a new time, not both.', 'InvalidData', 400);
       }
 
-      const body: Raw = {};
+      const body: ApiRecord = {};
 
       if (publishNow) {
         body.publish_now = true;
@@ -40,7 +39,7 @@ export const approvePost = {
 
       const response = await z.request({ url: apiUrl(`/posts/${bundle.inputData.post_id}/approve`), method: 'POST', body });
 
-      return normalizePost(response.data as Raw);
+      return normalizePost(response.data as ApiRecord);
     },
     sample: postSample,
   },
@@ -55,7 +54,7 @@ export const rejectPost = {
     perform: async (z: ZObject, bundle: Bundle) => {
       const response = await z.request({ url: apiUrl(`/posts/${bundle.inputData.post_id}/reject`), method: 'POST' });
 
-      return normalizePost(response.data as Raw);
+      return normalizePost(response.data as ApiRecord);
     },
     sample: { ...postSample, status: 'draft' },
   },
@@ -73,7 +72,7 @@ export const addNote = {
         method: 'POST',
         body: { body: bundle.inputData.body },
       });
-      const note = response.data as Raw;
+      const note = response.data as ApiRecord;
 
       return {
         id: note.id,

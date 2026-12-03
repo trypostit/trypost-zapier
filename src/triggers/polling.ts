@@ -4,10 +4,9 @@ import { apiUrl } from '@/constants.js';
 import { fetchAllPages } from '@/fields.js';
 import { normalizeAccount, normalizeIdea, normalizePost, toIso } from '@/normalize.js';
 import { accountSample, ideaSample, postSample } from '@/samples.js';
+import type { ApiRecord, Paginated } from '@/types/api.js';
 
-type Raw = Record<string, any>;
-
-export const awaitingApproval = (raw: Raw) => {
+export const awaitingApproval = (raw: ApiRecord) => {
   const requestedAt = toIso(raw.approval_requested_at);
 
   return { ...normalizePost(raw), id: `${raw.id}:${requestedAt ?? ''}`, post_id: raw.id, approval_requested_at: requestedAt };
@@ -21,7 +20,7 @@ export const newIdea = {
     perform: async (z: ZObject) => {
       const response = await z.request({ url: apiUrl('/ideas'), params: { page: 1 } });
 
-      return (response.data as { data: Raw[] }).data.map(normalizeIdea);
+      return (response.data as Paginated).data.map(normalizeIdea);
     },
     sample: ideaSample,
   },

@@ -4,8 +4,7 @@ import { apiUrl } from '@/constants.js';
 import { buildMeta, channelField, filled, labelsField, mediaUrlsField, metaJsonField, networkFields } from '@/fields.js';
 import { normalizePost } from '@/normalize.js';
 import { postSample } from '@/samples.js';
-
-type Raw = Record<string, any>;
+import type { ApiRecord } from '@/types/api.js';
 
 export const statusField: PlainInputField = {
   key: 'status',
@@ -59,8 +58,8 @@ export const scheduleFields = (_z: ZObject, bundle: Bundle): PlainInputField[] =
 
 export const toUtc = (value: unknown): string => new Date(String(value)).toISOString();
 
-export const buildPostBody = (z: ZObject, inputData: Raw): Raw => {
-  const body: Raw = {};
+export const buildPostBody = (z: ZObject, inputData: ApiRecord): ApiRecord => {
+  const body: ApiRecord = {};
   const queued = inputData.status === 'scheduled' && inputData.schedule_mode === 'queue';
 
   for (const key of ['social_account_id', 'content', 'status', 'content_type', 'label_ids']) {
@@ -114,7 +113,7 @@ export const createPost = {
     perform: async (z: ZObject, bundle: Bundle) => {
       const response = await z.request({ url: apiUrl('/posts'), method: 'POST', body: buildPostBody(z, bundle.inputData) });
 
-      return normalizePost(response.data as Raw);
+      return normalizePost(response.data as ApiRecord);
     },
     sample: postSample,
   },

@@ -17,12 +17,14 @@ src/
   triggers/           instant (REST hook) and polling triggers
   creates/            actions
   searches/           searches and Find or Create
+  types/              one file per module (api, post, idea, socialAccount, label, dropdown)
   test/               Vitest tests (*.test.ts), one file per area, fixtures in test/fixtures
 ```
 
 ## Rules
 
 - **Imports go through the `@/` alias** (`import { filled } from '@/fields.js'`), never a relative path (`./`, `../`), even for a sibling file. `@/` is `src/` (`tsconfig.json` `paths`, `vitest.config.ts` `resolve.alias`); `tsc-alias` rewrites it in `dist` after `tsc`, so Zapier runs plain relative imports. Keep the `.js` extension (ES modules). The one exception is `package.json`, which sits outside `src`.
+- **Types live in `src/types/`, one file per module** (`post.ts`, `idea.ts`, `socialAccount.ts`, `label.ts`, `dropdown.ts`, `api.ts` for what every request shares: `ApiRecord`, `Paginated<T>`, `ErrorBody`, `TryPostRequest`). Never declare a type in another file, and never cast a response to an inline shape (`as { data: … }`): name it in its module's file and import it with `import type … from '@/types/<module>.js'`. A new module gets its own file.
 - **TDD.** Every behaviour change starts with a failing test in `src/test`, run and seen failing, then the code. HTTP is mocked with `nock` through `api()` in `src/test/helpers.ts`, which also fails any unmocked request.
 - **The API contract is `openapi.json`** in [trypostit/trypost-docs](https://github.com/trypostit/trypost-docs) (docs.trypost.it/api-reference). Check paths, bodies and response shapes there before calling an endpoint; never guess them.
 - **TryPost Cloud only.** Requests go to `apiUrl(path)`. `TRYPOST_API_URL` overrides the base for tests and `invoke` only; never add an auth field for it.

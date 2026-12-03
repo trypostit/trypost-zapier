@@ -4,8 +4,8 @@ import { apiUrl } from '@/constants.js';
 import { fetchAllPages, findAccount } from '@/fields.js';
 import { htmlToText } from '@/normalize.js';
 import { makeDropdown, makePagedDropdown } from '@/dropdowns/makeDropdown.js';
-
-type Raw = Record<string, any>;
+import type { ApiRecord, Paginated } from '@/types/api.js';
+import type { ContentTypesResponse } from '@/types/dropdown.js';
 
 const get = async (z: ZObject, path: string): Promise<any> => (await z.request({ url: apiUrl(path) })).data;
 
@@ -29,7 +29,7 @@ export const labelList = makeDropdown('label_list', 'Label', async (z) =>
 );
 
 export const ideaStageList = makeDropdown('idea_stage_list', 'Idea Stage', async (z) =>
-  ((await get(z, '/idea-stages')) as Raw[]).map((stage) => ({ id: stage.id, name: stage.name })),
+  ((await get(z, '/idea-stages')) as ApiRecord[]).map((stage) => ({ id: stage.id, name: stage.name })),
 );
 
 export const contentTypeList = makeDropdown('content_type_list', 'Post Type', async (z, bundle) => {
@@ -39,18 +39,18 @@ export const contentTypeList = makeDropdown('content_type_list', 'Post Type', as
     return [];
   }
 
-  const { platforms } = (await get(z, '/content-types')) as { platforms: Raw[] };
+  const { platforms } = (await get(z, '/content-types')) as ContentTypesResponse;
   const network = platforms.find((entry) => entry.platform === account.platform);
 
-  return (network?.content_types ?? []).map((type: Raw) => ({ id: type.value, name: type.label }));
+  return (network?.content_types ?? []).map((type: ApiRecord) => ({ id: type.value, name: type.label }));
 });
 
 export const pinterestBoardList = makeDropdown('pinterest_board_list', 'Pinterest Board', async (z, bundle) =>
-  ((await get(z, accountPath(bundle, 'boards'))).boards as Raw[]).map((board) => ({ id: board.id, name: board.name })),
+  ((await get(z, accountPath(bundle, 'boards'))).boards as ApiRecord[]).map((board) => ({ id: board.id, name: board.name })),
 );
 
 export const discordChannelList = makeDropdown('discord_channel_list', 'Discord Channel', async (z, bundle) =>
-  ((await get(z, accountPath(bundle, 'channels'))).channels as Raw[]).map((channel) => ({
+  ((await get(z, accountPath(bundle, 'channels'))).channels as ApiRecord[]).map((channel) => ({
     id: channel.id,
     name: channel.name,
   })),
@@ -71,11 +71,11 @@ const preview = (html: string | null): string => {
   return text.length > PREVIEW_LENGTH ? `${text.slice(0, PREVIEW_LENGTH)}…` : text;
 };
 
-const pageOf = async (z: ZObject, bundle: Bundle, path: string): Promise<Raw[]> => {
-  const page = Number((bundle.meta as Raw | undefined)?.page ?? 0) + 1;
+const pageOf = async (z: ZObject, bundle: Bundle, path: string): Promise<ApiRecord[]> => {
+  const page = Number((bundle.meta as ApiRecord | undefined)?.page ?? 0) + 1;
   const response = await z.request({ url: apiUrl(path), params: { page } });
 
-  return (response.data as { data: Raw[] }).data;
+  return (response.data as Paginated).data;
 };
 
 export const postList = makePagedDropdown('post_list', 'Post', async (z, bundle) =>

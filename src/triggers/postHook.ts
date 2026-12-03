@@ -5,10 +5,9 @@ import { apiUrl } from '@/constants.js';
 import { channelField } from '@/fields.js';
 import { normalizePost } from '@/normalize.js';
 import { postSample } from '@/samples.js';
+import type { ApiRecord, Paginated } from '@/types/api.js';
 
-type Raw = Record<string, any>;
-
-const signatureHeader = (headers: Raw = {}): string | undefined => {
+const signatureHeader = (headers: ApiRecord = {}): string | undefined => {
   const key = Object.keys(headers).find((name) => /x-webhook-signature$/i.test(name));
 
   return key ? String(headers[key]) : undefined;
@@ -21,11 +20,11 @@ const signatureMatches = (content: string, signature: string, secret: string): b
   return expected.length === received.length && timingSafeEqual(expected, received);
 };
 
-export const verifiedBody = (bundle: Bundle): Raw | null => {
-  const raw = (bundle as Raw).rawRequest ?? {};
+export const verifiedBody = (bundle: Bundle): ApiRecord | null => {
+  const raw = (bundle as ApiRecord).rawRequest ?? {};
   const content = raw.content;
   const signature = signatureHeader(raw.headers);
-  const secret = (bundle.subscribeData as Raw | undefined)?.signing_secret;
+  const secret = (bundle.subscribeData as ApiRecord | undefined)?.signing_secret;
 
   if (typeof content !== 'string' || !signature || !secret || !signatureMatches(content, signature, secret)) {
     return null;
@@ -45,20 +44,20 @@ export const subscribeHook = (event: string) => async (z: ZObject, bundle: Bundl
 };
 
 export const unsubscribeHook = async (z: ZObject, bundle: Bundle) => {
-  const id = (bundle.subscribeData as Raw | undefined)?.id;
+  const id = (bundle.subscribeData as ApiRecord | undefined)?.id;
   const response = await z.request({
     url: apiUrl(`/webhooks/${id}`),
     method: 'DELETE',
     allowStatuses: [404],
-  } as Raw as Parameters<ZObject['request']>[0]);
+  } as ApiRecord as Parameters<ZObject['request']>[0]);
 
   return { id, status: response.status };
 };
 
-export const latestPosts = async (z: ZObject, status?: string): Promise<Raw[]> => {
+export const latestPosts = async (z: ZObject, status?: string): Promise<ApiRecord[]> => {
   const response = await z.request({ url: apiUrl('/posts'), params: status ? { status } : {} });
 
-  return (response.data as { data: Raw[] }).data;
+  return (response.data as Paginated).data;
 };
 
 const PAUSED_WEBHOOK_NOTE = ' If TryPost pauses the webhook after repeated failed deliveries, turn the Zap off and on again.';

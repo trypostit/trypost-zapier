@@ -5,8 +5,8 @@ import { channelField, labelsField, mediaUrlsField, metaJsonField } from '@/fiel
 import { normalizePost } from '@/normalize.js';
 import { postSample } from '@/samples.js';
 import { buildPostBody, scheduleFields, statusField } from '@/creates/post.js';
-
-type Raw = Record<string, any>;
+import type { ApiRecord } from '@/types/api.js';
+import type { PostBatchResponse } from '@/types/post.js';
 
 
 export const createPostsBatch = {
@@ -47,7 +47,7 @@ export const createPostsBatch = {
         method: 'POST',
         body: { ...shared, destinations },
       });
-      const posts = ((response.data as { posts: Raw[] }).posts ?? []).map(normalizePost);
+      const posts = ((response.data as PostBatchResponse).posts ?? []).map(normalizePost);
 
       return { posts, post_ids: posts.map((post) => post.id).join(', ') };
     },

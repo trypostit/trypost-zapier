@@ -4,13 +4,12 @@ import { apiUrl } from '@/constants.js';
 import { filled, labelsField } from '@/fields.js';
 import { normalizeIdea, normalizeLabel } from '@/normalize.js';
 import { ideaSample, labelSample } from '@/samples.js';
-
-type Raw = Record<string, any>;
+import type { ApiRecord } from '@/types/api.js';
 
 const DEFAULT_LABEL_COLOR = '#6366F1';
 const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
 
-const pick = (inputData: Raw, keys: string[]): Raw =>
+const pick = (inputData: ApiRecord, keys: string[]): ApiRecord =>
   Object.fromEntries(keys.filter((key) => filled(inputData[key])).map((key) => [key, inputData[key]]));
 
 const ideaIdField: PlainInputField = {
@@ -26,8 +25,8 @@ const stageField: PlainInputField = { key: 'idea_stage_id', label: 'Stage', dyna
 
 const IDEA_KEYS = ['title', 'body', 'idea_stage_id', 'label_ids'];
 
-const sendIdea = async (z: ZObject, method: 'POST' | 'PUT', path: string, body: Raw) =>
-  normalizeIdea((await z.request({ url: apiUrl(path), method, body })).data as Raw);
+const sendIdea = async (z: ZObject, method: 'POST' | 'PUT', path: string, body: ApiRecord) =>
+  normalizeIdea((await z.request({ url: apiUrl(path), method, body })).data as ApiRecord);
 
 export const createIdea = {
   key: 'create_idea',
@@ -102,7 +101,7 @@ export const createLabel = {
 
       const response = await z.request({ url: apiUrl('/labels'), method: 'POST', body: { name: bundle.inputData.name, color } });
 
-      return normalizeLabel(response.data as Raw);
+      return normalizeLabel(response.data as ApiRecord);
     },
     sample: labelSample,
   },

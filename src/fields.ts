@@ -1,8 +1,7 @@
 import type { Bundle, PlainInputField, ZObject } from 'zapier-platform-core';
 
 import { apiUrl } from '@/constants.js';
-
-type Raw = Record<string, any>;
+import type { ApiRecord, Paginated } from '@/types/api.js';
 
 export const filled = (value: unknown): boolean => {
   if (Array.isArray(value)) {
@@ -12,14 +11,14 @@ export const filled = (value: unknown): boolean => {
   return value !== undefined && value !== null && value !== '';
 };
 
-export const fetchAllPages = async (z: ZObject, path: string, params: Record<string, unknown> = {}): Promise<Raw[]> => {
-  const items: Raw[] = [];
+export const fetchAllPages = async (z: ZObject, path: string, params: Record<string, unknown> = {}): Promise<ApiRecord[]> => {
+  const items: ApiRecord[] = [];
   let page = 1;
   let lastPage = 1;
 
   do {
     const response = await z.request({ url: apiUrl(path), params: { ...params, page } });
-    const body = response.data as { data: Raw[]; meta: { last_page: number } };
+    const body = response.data as Paginated;
 
     items.push(...body.data);
     lastPage = body.meta.last_page;
@@ -29,7 +28,7 @@ export const fetchAllPages = async (z: ZObject, path: string, params: Record<str
   return items;
 };
 
-export const findAccount = async (z: ZObject, accountId: unknown): Promise<Raw | undefined> => {
+export const findAccount = async (z: ZObject, accountId: unknown): Promise<ApiRecord | undefined> => {
   if (!accountId) {
     return undefined;
   }
@@ -105,7 +104,7 @@ export const networkFields = async (z: ZObject, bundle: Bundle): Promise<PlainIn
   return field ? [field] : [];
 };
 
-const parseMetaJson = (z: ZObject, json: unknown): Raw => {
+const parseMetaJson = (z: ZObject, json: unknown): ApiRecord => {
   if (!json) {
     return {};
   }
@@ -122,10 +121,10 @@ const parseMetaJson = (z: ZObject, json: unknown): Raw => {
     throw new z.errors.Error('Network settings must be a JSON object.', 'InvalidData', 400);
   }
 
-  return parsed as Raw;
+  return parsed as ApiRecord;
 };
 
-export const buildMeta = (z: ZObject, inputData: Raw): Raw | undefined => {
+export const buildMeta = (z: ZObject, inputData: ApiRecord): ApiRecord | undefined => {
   const meta = parseMetaJson(z, inputData.meta_json);
 
   for (const key of META_KEYS) {

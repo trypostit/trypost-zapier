@@ -1,9 +1,11 @@
 import type { Bundle, ZObject } from 'zapier-platform-core';
 
+import type { DropdownOption } from '@/types/dropdown.js';
+
 export const makeDropdown = (
   key: string,
   noun: string,
-  perform: (z: ZObject, bundle: Bundle) => Promise<{ id: string; name: string }[]>,
+  perform: (z: ZObject, bundle: Bundle) => Promise<DropdownOption[]>,
 ) => ({
   key,
   noun,
@@ -14,7 +16,7 @@ export const makeDropdown = (
 export const makePagedDropdown = (
   key: string,
   noun: string,
-  perform: (z: ZObject, bundle: Bundle) => Promise<{ id: string; name: string }[]>,
+  perform: (z: ZObject, bundle: Bundle) => Promise<DropdownOption[]>,
 ) => {
   const dropdown = makeDropdown(key, noun, perform);
 
