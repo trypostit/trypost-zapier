@@ -5,8 +5,8 @@ type TryPostRequest = HttpRequestOptionsWithUrl & { allowStatuses?: number[] };
 type ErrorBody = { message?: string; errors?: Record<string, string[]> };
 
 const STATUS_MESSAGES: Record<number, string> = {
-  401: 'TryPost refused the API key. Create a new one in TryPost → Settings → API keys and reconnect.',
-  402: 'This TryPost workspace has no active subscription. Subscribe in TryPost → Settings → Billing.',
+  401: 'TryPost refused the API key. Create a new one in TryPost → Settings → Integrations → API and reconnect.',
+  402: 'This TryPost workspace has no active subscription. Subscribe in TryPost, then try again.',
   403: "The API key's user must be an admin of the TryPost workspace.",
 };
 

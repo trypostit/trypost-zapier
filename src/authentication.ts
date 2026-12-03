@@ -16,7 +16,7 @@ export default {
       label: 'API Key',
       required: true,
       type: 'password',
-      helpText: 'Create one in TryPost → Settings → API keys ([how to](https://docs.trypost.it/api-reference/introduction)). The key must belong to an admin of the workspace.',
+      helpText: 'Create one in TryPost → Settings → Integrations → API ([how to](https://docs.trypost.it/api-reference/introduction)). The key must belong to an admin of the workspace.',
     },
   ],
   test,
