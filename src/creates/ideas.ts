@@ -18,6 +18,7 @@ const ideaIdField: PlainInputField = {
   label: 'Idea',
   required: true,
   dynamic: 'idea_list.id.name',
+  search: 'find_idea.id',
   helpText: 'Pick an idea, or use the ID from a TryPost trigger or the Find Idea search.',
 };
 
