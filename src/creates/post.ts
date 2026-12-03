@@ -15,7 +15,7 @@ const filled = (value: unknown): boolean => {
   return value !== undefined && value !== null && value !== '';
 };
 
-const statusField: PlainInputField = {
+export const statusField: PlainInputField = {
   key: 'status',
   label: 'Action',
   required: true,
