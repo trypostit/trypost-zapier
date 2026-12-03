@@ -4,6 +4,9 @@ import packageJson from '../package.json' with { type: 'json' };
 
 import authentication from './authentication.js';
 import { befores, afters } from './middleware.js';
+import { dropdowns } from './dropdowns/index.js';
+
+const byKey = <T extends { key: string }>(items: T[]) => Object.fromEntries(items.map((item) => [item.key, item]));
 
 export default defineApp({
   version: packageJson.version,
@@ -13,9 +16,7 @@ export default defineApp({
   beforeRequest: [...befores],
   afterResponse: [...afters],
 
-  // Add your triggers here for them to show up!
-  triggers: {},
+  triggers: byKey([...dropdowns]),
 
-  // Add your creates here for them to show up!
   creates: {},
 });
