@@ -5,6 +5,7 @@ import packageJson from '../package.json' with { type: 'json' };
 import authentication from './authentication.js';
 import { befores, afters } from './middleware.js';
 import { dropdowns } from './dropdowns/index.js';
+import { hookTriggers } from './triggers/hooks.js';
 
 const byKey = <T extends { key: string }>(items: T[]) => Object.fromEntries(items.map((item) => [item.key, item]));
 
@@ -12,11 +13,13 @@ export default defineApp({
   version: packageJson.version,
   platformVersion: zapier.version,
 
+  flags: { cleanInputData: false },
+
   authentication,
   beforeRequest: [...befores],
   afterResponse: [...afters],
 
-  triggers: byKey([...dropdowns]),
+  triggers: byKey([...hookTriggers, ...dropdowns]),
 
   creates: {},
 });
