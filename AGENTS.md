@@ -39,8 +39,8 @@ src/
 - **Output shape:** everything that returns a post, idea, account or label goes through its normalizer in `normalize.ts`, so webhooks and REST answers look the same. Dates are ISO 8601 UTC (`toIso`); times sent to TryPost go through `toUtc`.
 - **Samples match live output.** A trigger, action or search's `sample` is built from its normalizer; `src/test/app.test.ts` checks every operation has one.
 - **Instant triggers are REST hooks** (subscribe, unsubscribe, perform, performList), never static hooks. `perform` checks the `X-Webhook-Signature` HMAC over the raw body and the event `type` before returning anything.
-- **Errors:** never throw a generic error from an HTTP status; `middleware.ts` owns that. A request that must accept a status passes `allowStatuses` (unsubscribe accepts 404). Input mistakes caught before a request throw `z.errors.Error(message, 'InvalidData', 400)`.
-- **Empty input is unset.** `flags.cleanInputData` is off, so an empty field arrives as `''`; check with `filled()` and send only filled fields.
+- **Errors:** never throw a generic error from an HTTP status; `middleware.ts` owns that (a 401 is `ExpiredAuthError`, so Zapier asks the user to reconnect). A request that must accept a status passes `allowStatuses` (unsubscribe accepts 404). Input mistakes caught before a request throw `z.errors.Error(message, 'InvalidData', 400)`.
+- **Empty input is unset.** `flags.cleanInputData` is off, so an empty field arrives as `''` and an empty list item as `['']`; check a value with `filled()`, read a list with `filledList()`, and send only filled values.
 - **ID fields have a dropdown** (`dynamic`) and a `search` link, as Zapier's checks ask.
 - **Copy** (labels, descriptions, help text) is English, written for the person building the Zap, and uses the names TryPost shows on screen.
 

@@ -4,7 +4,7 @@ import { normalizePost } from '@/normalize.js';
 import { restPost } from '@/test/fixtures/posts.js';
 import { api, appTester, bundleWith } from '@/test/helpers.js';
 import { attachMedia, deletePost, updatePost } from '@/creates/postEdits.js';
-import type { AttachMediaRequestBody, PostRequestBody } from '@/types/post.js';
+import type { AttachMediaRequestBody, AttachMediaResponse, MediaFailure, PostRequestBody } from '@/types/post.js';
 
 describe('post edits', () => {
   it('update sends only the filled fields', async () => {
@@ -52,14 +52,52 @@ describe('post edits', () => {
         expect(body).toEqual({ urls: [{ url: 'https://cdn.example.com/a.png' }] });
         return true;
       })
-      .reply(200, { post: restPost, attached_count: 1 });
+      .reply(200, { post: restPost, attached_count: 1, failed_urls: [], failures: [] } satisfies AttachMediaResponse);
 
     const result = await appTester(
       attachMedia.operation.perform,
       bundleWith({ post_id: 'p2', media_urls: ['https://cdn.example.com/a.png'] }),
     );
 
-    expect(result).toEqual({ ...normalizePost(restPost), attached_count: 1 });
+    expect(result).toEqual({ ...normalizePost(restPost), attached_count: 1, failed_urls: [], failures: [] });
+  });
+
+  it('attach media lists the URLs it could not add', async () => {
+    const failure: MediaFailure = { url: 'https://cdn.example.com/b.png', reason: 'download_failed', message: 'The file could not be downloaded.' };
+
+    api()
+      .post('/posts/p2/media/from-url')
+      .reply(200, { post: restPost, attached_count: 1, failed_urls: [failure.url], failures: [failure] } satisfies AttachMediaResponse);
+
+    const result = await appTester(
+      attachMedia.operation.perform,
+      bundleWith({ post_id: 'p2', media_urls: ['https://cdn.example.com/a.png', failure.url] }),
+    );
+
+    expect(result).toMatchObject({ attached_count: 1, failed_urls: [failure.url], failures: [failure] });
+  });
+
+  it('attach media fails when no URL could be added', async () => {
+    const failure: MediaFailure = { url: 'https://cdn.example.com/b.png', reason: 'download_failed', message: 'The file could not be downloaded.' };
+
+    api()
+      .post('/posts/p2/media/from-url')
+      .reply(200, { post: restPost, attached_count: 0, failed_urls: [failure.url], failures: [failure] } satisfies AttachMediaResponse);
+
+    await expect(
+      appTester(attachMedia.operation.perform, bundleWith({ post_id: 'p2', media_urls: [failure.url] })),
+    ).rejects.toThrow(/https:\/\/cdn\.example\.com\/b\.png: The file could not be downloaded\./);
+  });
+
+  it('attach media skips empty URLs', async () => {
+    api()
+      .post('/posts/p2/media/from-url', (body: AttachMediaRequestBody) => {
+        expect(body).toEqual({ urls: [{ url: 'https://cdn.example.com/a.png' }] });
+        return true;
+      })
+      .reply(200, { post: restPost, attached_count: 1, failed_urls: [], failures: [] } satisfies AttachMediaResponse);
+
+    await appTester(attachMedia.operation.perform, bundleWith({ post_id: 'p2', media_urls: ['', 'https://cdn.example.com/a.png'] }));
   });
 
   it('attach media refuses more than 10', async () => {

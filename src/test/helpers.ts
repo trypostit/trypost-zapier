@@ -36,6 +36,18 @@ export const bundleWith = <const T extends JsonObject>(inputData: T, extra: Bund
   meta: { ...META, ...extra.meta },
 });
 
+export const rejectionOf = async (promise: Promise<unknown>): Promise<Error> => {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof Error) {
+      return error;
+    }
+  }
+
+  throw new Error('Expected the promise to reject with an Error.');
+};
+
 export const api = () => nock(API, { reqheaders: { authorization: 'Bearer test-key' } });
 
 nock.disableNetConnect();

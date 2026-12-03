@@ -130,7 +130,7 @@ export type MediaFailure = { url: string; reason: string; message: string };
 
 export type AttachMediaResponse = { post: ApiPost; attached_count: number; failed_urls: string[]; failures: MediaFailure[] };
 
-export type AttachedMedia = Post & { attached_count: number };
+export type AttachedMedia = Post & { attached_count: number; failed_urls: string[]; failures: MediaFailure[] };
 
 export type FindPostInput = { search?: string; status?: PostStatus; social_account_id?: string };
 

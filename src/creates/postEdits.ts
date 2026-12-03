@@ -1,7 +1,7 @@
 import type { Bundle, InputField, PlainInputField, ZObject } from 'zapier-platform-core';
 
 import { apiUrl } from '@/constants.js';
-import { labelsField, mediaUrlsField, metaJsonField } from '@/fields.js';
+import { filled, filledList, labelsField, mediaUrlsField, metaJsonField } from '@/fields.js';
 import { normalizePost } from '@/normalize.js';
 import { postSample } from '@/samples.js';
 import { buildPostBody, scheduleFields, statusField } from '@/creates/post.js';
@@ -76,7 +76,7 @@ export const attachMedia = {
   operation: {
     inputFields: [postIdField, { ...mediaUrlsField, required: true, helpText: 'Up to 10 public URLs, added after the media the post already has.' }],
     perform: withInput(async (z: ZObject, bundle: Bundle<AttachMediaInput>): Promise<AttachedMedia> => {
-      const urls = bundle.inputData.media_urls ?? [];
+      const urls = filledList(bundle.inputData.media_urls);
 
       if (urls.length > MAX_MEDIA_URLS) {
         throw new z.errors.Error(`Attach at most ${MAX_MEDIA_URLS} media URLs at once.`, 'InvalidData', 400);
@@ -84,10 +84,14 @@ export const attachMedia = {
 
       const body: AttachMediaRequestBody = { urls: urls.map((url) => ({ url })) };
       const response = await z.request({ url: apiUrl(`/posts/${bundle.inputData.post_id}/media/from-url`), method: 'POST', body });
-      const { post, attached_count: attachedCount } = response.data as AttachMediaResponse;
+      const { post, attached_count: attachedCount, failed_urls: failedUrls, failures } = response.data as AttachMediaResponse;
 
-      return { ...normalizePost(post), attached_count: attachedCount };
+      if (attachedCount === 0 && filled(failures)) {
+        throw new z.errors.Error(failures.map((failure) => `${failure.url}: ${failure.message}`).join('\n'), 'MediaFailed', 422);
+      }
+
+      return { ...normalizePost(post), attached_count: attachedCount, failed_urls: failedUrls, failures };
     }),
-    sample: { ...postSample, attached_count: 1 },
+    sample: { ...postSample, attached_count: 1, failed_urls: [], failures: [] } satisfies AttachedMedia,
   },
 };

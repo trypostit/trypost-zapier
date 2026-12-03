@@ -1,7 +1,7 @@
 import type { Bundle, InputField, ZObject } from 'zapier-platform-core';
 
 import { apiUrl } from '@/constants.js';
-import { channelField, labelsField, mediaUrlsField, metaJsonField } from '@/fields.js';
+import { channelField, filledList, labelsField, mediaUrlsField, metaJsonField } from '@/fields.js';
 import { normalizePost } from '@/normalize.js';
 import { postSample } from '@/samples.js';
 import { buildPostBody, scheduleFields, statusField } from '@/creates/post.js';
@@ -37,7 +37,8 @@ export const createPostsBatch = {
       },
     ] satisfies InputField[],
     perform: withInput(async (z: ZObject, bundle: Bundle<PostBatchInput>): Promise<PostBatch> => {
-      const { social_account_ids: accountIds = [], ...input } = bundle.inputData;
+      const { social_account_ids: selectedAccountIds, ...input } = bundle.inputData;
+      const accountIds = filledList(selectedAccountIds);
       const { meta, ...shared } = buildPostBody(z, input);
       const destinations = accountIds.map((id): PostDestination => (meta ? { social_account_id: id, meta } : { social_account_id: id }));
       const body: PostBatchRequestBody = { ...shared, destinations };

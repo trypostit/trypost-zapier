@@ -1,7 +1,7 @@
 import type { Bundle, InputField, PlainInputField, ZObject } from 'zapier-platform-core';
 
 import { apiUrl } from '@/constants.js';
-import { buildMeta, channelField, filled, labelsField, mediaUrlsField, metaJsonField, networkFields } from '@/fields.js';
+import { buildMeta, channelField, filled, filledList, labelsField, mediaUrlsField, metaJsonField, networkFields } from '@/fields.js';
 import { normalizePost } from '@/normalize.js';
 import { postSample } from '@/samples.js';
 import { withInput } from '@/bundle.js';
@@ -80,8 +80,10 @@ export const buildPostBody = (z: ZObject, inputData: PostInput): PostRequestBody
     body.content_type = inputData.content_type;
   }
 
-  if (filled(inputData.label_ids)) {
-    body.label_ids = inputData.label_ids;
+  const labelIds = filledList(inputData.label_ids);
+
+  if (filled(labelIds)) {
+    body.label_ids = labelIds;
   }
 
   if (queued && filled(inputData.queue)) {
@@ -92,8 +94,10 @@ export const buildPostBody = (z: ZObject, inputData: PostInput): PostRequestBody
     body.scheduled_at = toUtc(inputData.scheduled_at);
   }
 
-  if (filled(inputData.media_urls)) {
-    body.media = inputData.media_urls.map((url) => ({ url }));
+  const mediaUrls = filledList(inputData.media_urls);
+
+  if (filled(mediaUrls)) {
+    body.media = mediaUrls.map((url) => ({ url }));
   }
 
   const meta = buildMeta(z, inputData);

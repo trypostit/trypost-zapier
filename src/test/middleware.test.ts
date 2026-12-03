@@ -1,19 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
-import { api, appTester, bundleWith } from '@/test/helpers.js';
+import { api, appTester, bundleWith, rejectionOf } from '@/test/helpers.js';
 import authentication from '@/authentication.js';
 
 const callApi = () => appTester(authentication.test, bundleWith({}));
 
 describe('error handling', () => {
-  it('401 asks for a new API key', async () => {
+  it('401 marks the connection expired so Zapier asks to reconnect', async () => {
     api().get('/workspace').reply(401, { message: 'Unauthenticated.' });
 
-    const error = await callApi().catch((caught) => caught);
+    const error = await rejectionOf(callApi());
 
+    expect(error.name).toBe('ExpiredAuthError');
     expect(error.message).toContain('API key');
-    expect(error.name).toBe('AppError');
-    expect(JSON.parse(error.message)).toMatchObject({ code: 'AuthenticationError', status: 401 });
   });
 
   it('402 says the workspace has no active subscription', async () => {
@@ -31,7 +30,7 @@ describe('error handling', () => {
   it('429 throws ThrottledError with Retry-After', async () => {
     api().get('/workspace').reply(429, { message: 'Too Many Attempts.' }, { 'Retry-After': '17' });
 
-    const error = await callApi().catch((caught) => caught);
+    const error = await rejectionOf(callApi());
 
     expect(error.name).toBe('ThrottledError');
     expect(JSON.parse(error.message)).toMatchObject({ delay: 17 });
@@ -45,7 +44,7 @@ describe('error handling', () => {
         errors: { content: ['Too long.'], scheduled_at: ['Must be in the future.'] },
       });
 
-    const error = await callApi().catch((caught) => caught);
+    const error = await rejectionOf(callApi());
 
     expect(error.message).toContain('content: Too long.');
     expect(error.message).toContain('scheduled_at: Must be in the future.');

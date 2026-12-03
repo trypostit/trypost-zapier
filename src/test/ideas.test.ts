@@ -23,6 +23,17 @@ describe('ideas and labels', () => {
     expect(result).toEqual(normalizeIdea(restIdea));
   });
 
+  it('create idea skips empty labels', async () => {
+    api()
+      .post('/ideas', (body: IdeaRequestBody) => {
+        expect(body).toEqual({ title: 'Holiday campaign' });
+        return true;
+      })
+      .reply(201, restIdea);
+
+    await appTester(createIdea.operation.perform, bundleWith({ title: 'Holiday campaign', label_ids: [''] }));
+  });
+
   it('update idea sends only the filled fields', async () => {
     api()
       .put('/ideas/i1', (body: IdeaRequestBody) => {

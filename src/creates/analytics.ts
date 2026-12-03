@@ -1,7 +1,7 @@
 import type { Bundle, InputField, ZObject } from 'zapier-platform-core';
 
 import { apiUrl } from '@/constants.js';
-import { channelField, filled, labelsField } from '@/fields.js';
+import { channelField, filled, filledList, labelsField } from '@/fields.js';
 import { postIdField } from '@/creates/postEdits.js';
 import { withInput } from '@/bundle.js';
 import type {
@@ -138,12 +138,15 @@ export const getWorkspaceAnalytics = {
         params.end = toDate(input.end);
       }
 
-      if (filled(input.channel_ids)) {
-        params['channels[]'] = input.channel_ids;
+      const channelIds = filledList(input.channel_ids);
+      const labelIds = filledList(input.label_ids);
+
+      if (filled(channelIds)) {
+        params['channels[]'] = channelIds;
       }
 
-      if (filled(input.label_ids)) {
-        params['labels[]'] = input.label_ids;
+      if (filled(labelIds)) {
+        params['labels[]'] = labelIds;
       }
 
       const response = await z.request({ url: apiUrl('/analytics'), params });

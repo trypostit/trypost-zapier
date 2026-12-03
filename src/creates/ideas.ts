@@ -1,7 +1,7 @@
 import type { Bundle, InputField, PlainInputField, ZObject } from 'zapier-platform-core';
 
 import { apiUrl } from '@/constants.js';
-import { filled, labelsField } from '@/fields.js';
+import { filled, filledList, labelsField } from '@/fields.js';
 import { normalizeIdea, normalizeLabel } from '@/normalize.js';
 import { ideaSample, labelSample } from '@/samples.js';
 import { withInput } from '@/bundle.js';
@@ -27,8 +27,10 @@ const ideaBody = (inputData: IdeaInput): IdeaRequestBody => {
     body.idea_stage_id = inputData.idea_stage_id;
   }
 
-  if (filled(inputData.label_ids)) {
-    body.label_ids = inputData.label_ids;
+  const labelIds = filledList(inputData.label_ids);
+
+  if (filled(labelIds)) {
+    body.label_ids = labelIds;
   }
 
   return body;

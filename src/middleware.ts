@@ -43,7 +43,7 @@ export const handleErrors = (response: HttpResponse, z: ZObject) => {
   const body = bodyOf(response);
 
   if (response.status === 401) {
-    throw new z.errors.Error(STATUS_MESSAGES[401]!, 'AuthenticationError', 401);
+    throw new z.errors.ExpiredAuthError(STATUS_MESSAGES[401]);
   }
 
   if (response.status === 429) {

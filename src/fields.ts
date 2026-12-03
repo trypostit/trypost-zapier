@@ -14,6 +14,8 @@ export const filled = <T>(value: T | null | undefined): value is T => {
   return value !== undefined && value !== null && value !== '';
 };
 
+export const filledList = (values: readonly string[] | undefined): string[] => (values ?? []).filter((value) => filled(value));
+
 export const fetchAllPages = async <T>(z: ZObject, path: string, params: Record<string, string> = {}): Promise<T[]> => {
   const items: T[] = [];
   let page = 1;

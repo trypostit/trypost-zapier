@@ -54,6 +54,12 @@ describe('metrics and analytics', () => {
     );
   });
 
+  it('analytics skips empty channels and labels', async () => {
+    api().get('/analytics').query({ range: '7d' }).reply(200, workspaceAnalytics);
+
+    await appTester(getWorkspaceAnalytics.operation.perform, bundleWith({ range: '7d', channel_ids: [''], label_ids: [''] }));
+  });
+
   it('custom range sends start and end as dates', async () => {
     api()
       .get('/analytics')

@@ -64,7 +64,7 @@ Instant triggers use TryPost webhooks, so they fire as soon as the event happens
 | Create Posts on Several Channels | Creates the same post on several channels at once. |
 | Update Post | Changes the text, time, media, labels or settings of a post. |
 | Delete Post | Deletes a post. |
-| Attach Media to Post | Adds up to 10 images, videos or PDFs from public URLs. |
+| Attach Media to Post | Adds up to 10 images, videos or PDFs from public URLs, and lists any URL TryPost could not add. |
 | Approve Post | Approves a post waiting for approval, at its requested time, a new time, or now. |
 | Reject Post | Rejects a post waiting for approval; it goes back to draft. |
 | Add Note to Post | Adds a note for the team to a post. |
@@ -98,7 +98,7 @@ An API key belongs to one workspace. To work with several workspaces, add one co
 
 - **Scheduling:** **At a date and time** uses the time zone of your Zapier account and is sent to TryPost as the same instant. **Add to the channel's queue** uses the posting times set for the channel in TryPost: the next free time, or the top of the queue.
 - **Network settings:** when you pick a Pinterest, Discord, TikTok or YouTube channel, Create Post asks for the board, channel, privacy level or title. Anything else a network takes (polls, thread replies, a first comment, Google Business events) goes in **Network Settings (JSON)**; the [API reference](https://docs.trypost.it/api-reference/posts/create-post) lists every setting.
-- **Errors:** when TryPost refuses a request, the Zap shows TryPost's own message for each field, for example `queue: This channel has no posting times.`
+- **Errors:** when TryPost refuses a request, the Zap shows TryPost's own message for each field, for example `queue: This channel has no posting times.` If the API key is revoked, Zapier asks you to reconnect with a new one.
 - **Rate limit:** TryPost accepts 60 requests a minute per workspace. Zapier waits and retries when it is reached.
 - **Webhooks:** each instant trigger creates its own webhook in TryPost (you will see it under **Settings > Integrations > Webhooks**) and deletes it when the Zap is turned off. If TryPost pauses that webhook after repeated failed deliveries, turn the Zap off and on again.
 

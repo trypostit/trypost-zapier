@@ -111,6 +111,17 @@ describe('Create Post', () => {
     ).rejects.toThrow(/queue: This channel has no posting times\./);
   });
 
+  it('skips empty entries of list fields', async () => {
+    api()
+      .post('/posts', (body: PostRequestBody) => {
+        expect(body).toEqual({ social_account_id: 'a2', label_ids: ['l1'] });
+        return true;
+      })
+      .reply(201, restPost);
+
+    await appTester(perform(), bundleWith({ social_account_id: 'a2', media_urls: [''], label_ids: ['', 'l1'] }));
+  });
+
   it('the field list adds the schedule fields only when scheduling', async () => {
     const keysFor = async (input: PostInput): Promise<string[]> =>
       (await appTester(scheduleFields, bundleWith(input))).map((field) => field.key);
