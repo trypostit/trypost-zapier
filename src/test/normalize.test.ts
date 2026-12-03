@@ -23,7 +23,7 @@ describe('normalizePost', () => {
         { id: 'l1', name: 'Launch' },
         { id: 'l2', name: 'Blog' },
       ],
-      author_name: 'Ana Souza',
+      author_name: 'Jane Cooper',
       created_at: '2026-12-03T10:00:00.000Z',
     });
   });
@@ -83,7 +83,7 @@ describe('other normalizers', () => {
       username: 'acme',
       status: 'connected',
       has_posting_schedule: true,
-      timezone: 'America/Sao_Paulo',
+      timezone: 'America/New_York',
     });
   });
 

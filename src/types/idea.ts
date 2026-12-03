@@ -1,4 +1,19 @@
-import type { LabelRef } from '@/types/label.js';
+import type { JsonObject } from '@/types/api.js';
+import type { ApiLabel, LabelRef } from '@/types/label.js';
+
+export type ApiIdea = {
+  id: string;
+  idea_stage_id: string | null;
+  title: string | null;
+  body: string | null;
+  position?: number;
+  media?: JsonObject[];
+  labels: ApiLabel[];
+  created_at: string;
+  updated_at: string;
+};
+
+export type ApiIdeaStage = { id: string; name: string };
 
 export type Idea = {
   id: string;
@@ -10,3 +25,9 @@ export type Idea = {
   created_at: string | null;
   updated_at: string | null;
 };
+
+export type IdeaRequestBody = { title?: string; body?: string; idea_stage_id?: string; label_ids?: readonly string[] };
+
+export type IdeaInput = IdeaRequestBody & { idea_id?: string };
+
+export type FindIdeaInput = { title: string };

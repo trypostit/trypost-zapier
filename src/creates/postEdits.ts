@@ -5,7 +5,18 @@ import { labelsField, mediaUrlsField, metaJsonField } from '@/fields.js';
 import { normalizePost } from '@/normalize.js';
 import { postSample } from '@/samples.js';
 import { buildPostBody, scheduleFields, statusField } from '@/creates/post.js';
-import type { ApiRecord } from '@/types/api.js';
+import { withInput } from '@/bundle.js';
+import type {
+  ApiPost,
+  AttachedMedia,
+  AttachMediaInput,
+  AttachMediaRequestBody,
+  AttachMediaResponse,
+  DeletedPostResult,
+  Post,
+  PostIdInput,
+  UpdatePostInput,
+} from '@/types/post.js';
 
 const MAX_MEDIA_URLS = 10;
 
@@ -32,13 +43,13 @@ export const updatePost = {
       { ...mediaUrlsField, helpText: 'Replaces the media of the post.' },
       { ...labelsField, helpText: 'Replaces the labels of the post.' },
       metaJsonField,
-    ] as InputField[],
-    perform: async (z: ZObject, bundle: Bundle) => {
-      const { post_id: postId, ...fields } = bundle.inputData as ApiRecord;
+    ] satisfies InputField[],
+    perform: withInput(async (z: ZObject, bundle: Bundle<UpdatePostInput>): Promise<Post> => {
+      const { post_id: postId, ...fields } = bundle.inputData;
       const response = await z.request({ url: apiUrl(`/posts/${postId}`), method: 'PUT', body: buildPostBody(z, fields) });
 
-      return normalizePost(response.data as ApiRecord);
-    },
+      return normalizePost(response.data as ApiPost);
+    }),
     sample: postSample,
   },
 };
@@ -49,12 +60,12 @@ export const deletePost = {
   display: { label: 'Delete Post', description: 'Deletes a post from TryPost.' },
   operation: {
     inputFields: [postIdField],
-    perform: async (z: ZObject, bundle: Bundle) => {
+    perform: withInput(async (z: ZObject, bundle: Bundle<PostIdInput>): Promise<DeletedPostResult> => {
       await z.request({ url: apiUrl(`/posts/${bundle.inputData.post_id}`), method: 'DELETE' });
 
       return { id: bundle.inputData.post_id, deleted: true };
-    },
-    sample: { id: postSample.id, deleted: true },
+    }),
+    sample: { id: postSample.id, deleted: true } satisfies DeletedPostResult,
   },
 };
 
@@ -64,22 +75,19 @@ export const attachMedia = {
   display: { label: 'Attach Media to Post', description: 'Adds images, videos or PDFs from public URLs to a post.' },
   operation: {
     inputFields: [postIdField, { ...mediaUrlsField, required: true, helpText: 'Up to 10 public URLs, added after the media the post already has.' }],
-    perform: async (z: ZObject, bundle: Bundle) => {
-      const urls = (bundle.inputData.media_urls ?? []) as string[];
+    perform: withInput(async (z: ZObject, bundle: Bundle<AttachMediaInput>): Promise<AttachedMedia> => {
+      const urls = bundle.inputData.media_urls ?? [];
 
       if (urls.length > MAX_MEDIA_URLS) {
         throw new z.errors.Error(`Attach at most ${MAX_MEDIA_URLS} media URLs at once.`, 'InvalidData', 400);
       }
 
-      const response = await z.request({
-        url: apiUrl(`/posts/${bundle.inputData.post_id}/media/from-url`),
-        method: 'POST',
-        body: { urls: urls.map((url) => ({ url })) },
-      });
-      const { post, attached_count: attachedCount } = response.data as ApiRecord;
+      const body: AttachMediaRequestBody = { urls: urls.map((url) => ({ url })) };
+      const response = await z.request({ url: apiUrl(`/posts/${bundle.inputData.post_id}/media/from-url`), method: 'POST', body });
+      const { post, attached_count: attachedCount } = response.data as AttachMediaResponse;
 
       return { ...normalizePost(post), attached_count: attachedCount };
-    },
+    }),
     sample: { ...postSample, attached_count: 1 },
   },
 };

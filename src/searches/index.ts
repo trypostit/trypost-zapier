@@ -4,14 +4,18 @@ import { apiUrl } from '@/constants.js';
 import { channelField, fetchAllPages, filled } from '@/fields.js';
 import { normalizeAccount, normalizeIdea, normalizeLabel, normalizePost } from '@/normalize.js';
 import { accountSample, ideaSample, labelSample, postSample } from '@/samples.js';
-import type { ApiRecord, Paginated } from '@/types/api.js';
+import { withInput } from '@/bundle.js';
+import type { Paginated } from '@/types/api.js';
+import type { ApiIdea, FindIdeaInput, Idea } from '@/types/idea.js';
+import type { ApiLabel, FindLabelInput, Label } from '@/types/label.js';
+import type { ApiPost, FindPostInput, Post, PostListParams } from '@/types/post.js';
+import type { ApiSocialAccount, FindSocialAccountInput, SocialAccount } from '@/types/socialAccount.js';
 
 const FIND_IDEA_MAX_PAGES = 5;
 
-const sameText = (left: unknown, right: unknown): boolean =>
-  String(left ?? '').trim().toLowerCase() === String(right ?? '').trim().toLowerCase();
+const sameText = (left: string | null, right: string): boolean => (left ?? '').trim().toLowerCase() === right.trim().toLowerCase();
 
-const withoutAt = (value: unknown): string => String(value ?? '').trim().replace(/^@/, '');
+const withoutAt = (value: string): string => value.trim().replace(/^@/, '');
 
 export const findPost = {
   key: 'find_post',
@@ -32,10 +36,10 @@ export const findPost = {
         ],
       },
       { ...channelField, required: false, altersDynamicFields: false, helpText: 'Only posts on this channel.' },
-    ] as InputField[],
-    perform: async (z: ZObject, bundle: Bundle) => {
-      const input = bundle.inputData as ApiRecord;
-      const params: ApiRecord = {};
+    ] satisfies InputField[],
+    perform: withInput(async (z: ZObject, bundle: Bundle<FindPostInput>): Promise<Post[]> => {
+      const input = bundle.inputData;
+      const params: PostListParams = {};
 
       if (filled(input.search)) {
         params.search = input.search;
@@ -50,10 +54,10 @@ export const findPost = {
       }
 
       const response = await z.request({ url: apiUrl('/posts'), params });
-      const [first] = (response.data as Paginated).data;
+      const [first] = (response.data as Paginated<ApiPost>).data;
 
       return first ? [normalizePost(first)] : [];
-    },
+    }),
     sample: postSample,
   },
 };
@@ -66,14 +70,14 @@ export const findIdea = {
     description: `Finds an idea whose title contains a text, ignoring case. Looks at the ${FIND_IDEA_MAX_PAGES} newest pages of ideas.`,
   },
   operation: {
-    inputFields: [{ key: 'title', label: 'Title', required: true }] as InputField[],
-    perform: async (z: ZObject, bundle: Bundle) => {
-      const wanted = String(bundle.inputData.title ?? '').trim().toLowerCase();
+    inputFields: [{ key: 'title', label: 'Title', required: true }] satisfies InputField[],
+    perform: withInput(async (z: ZObject, bundle: Bundle<FindIdeaInput>): Promise<Idea[]> => {
+      const wanted = bundle.inputData.title.trim().toLowerCase();
 
       for (let page = 1; page <= FIND_IDEA_MAX_PAGES; page += 1) {
         const response = await z.request({ url: apiUrl('/ideas'), params: { page } });
-        const body = response.data as Paginated;
-        const match = body.data.find((idea) => String(idea.title ?? '').toLowerCase().includes(wanted));
+        const body = response.data as Paginated<ApiIdea>;
+        const match = body.data.find((idea) => (idea.title ?? '').toLowerCase().includes(wanted));
 
         if (match) {
           return [normalizeIdea(match)];
@@ -85,7 +89,7 @@ export const findIdea = {
       }
 
       return [];
-    },
+    }),
     sample: ideaSample,
   },
 };
@@ -95,15 +99,15 @@ export const findSocialAccount = {
   noun: 'Social Account',
   display: { label: 'Find Social Account', description: 'Finds a connected social account by its name or username.' },
   operation: {
-    inputFields: [{ key: 'name', label: 'Name or Username', required: true }] as InputField[],
-    perform: async (z: ZObject, bundle: Bundle) => {
+    inputFields: [{ key: 'name', label: 'Name or Username', required: true }] satisfies InputField[],
+    perform: withInput(async (z: ZObject, bundle: Bundle<FindSocialAccountInput>): Promise<SocialAccount[]> => {
       const wanted = withoutAt(bundle.inputData.name);
-      const match = (await fetchAllPages(z, '/social-accounts')).find(
+      const match = (await fetchAllPages<ApiSocialAccount>(z, '/social-accounts')).find(
         (account) => sameText(account.display_name, wanted) || sameText(account.username, wanted),
       );
 
       return match ? [normalizeAccount(match)] : [];
-    },
+    }),
     sample: accountSample,
   },
 };
@@ -113,12 +117,12 @@ export const findLabel = {
   noun: 'Label',
   display: { label: 'Find Label', description: 'Finds a label by its name, ignoring case.' },
   operation: {
-    inputFields: [{ key: 'name', label: 'Name', required: true }] as InputField[],
-    perform: async (z: ZObject, bundle: Bundle) => {
-      const match = (await fetchAllPages(z, '/labels')).find((label) => sameText(label.name, bundle.inputData.name));
+    inputFields: [{ key: 'name', label: 'Name', required: true }] satisfies InputField[],
+    perform: withInput(async (z: ZObject, bundle: Bundle<FindLabelInput>): Promise<Label[]> => {
+      const match = (await fetchAllPages<ApiLabel>(z, '/labels')).find((label) => sameText(label.name, bundle.inputData.name));
 
       return match ? [normalizeLabel(match)] : [];
-    },
+    }),
     sample: labelSample,
   },
 };

@@ -3,14 +3,16 @@ import { describe, expect, it } from 'vitest';
 import { scheduleFields } from '@/creates/post.js';
 import { normalizePost } from '@/normalize.js';
 import { restPost } from '@/test/fixtures/posts.js';
-import { App, api, appTester, bundleWith } from '@/test/helpers.js';
+import { api, appTester, bundleWith } from '@/test/helpers.js';
+import { createPost } from '@/creates/post.js';
+import type { PostInput, PostRequestBody } from '@/types/post.js';
 
-const perform = () => App.creates.create_post.operation.perform;
+const perform = () => createPost.operation.perform;
 
 describe('Create Post', () => {
   it('creates a draft with only the channel and text', async () => {
     const scope = api()
-      .post('/posts', (body) => {
+      .post('/posts', (body: PostRequestBody) => {
         expect(body).toEqual({ social_account_id: 'a2', content: 'Hello', status: 'draft' });
         return true;
       })
@@ -23,7 +25,7 @@ describe('Create Post', () => {
 
   it('schedules at a time in UTC', async () => {
     api()
-      .post('/posts', (body) => {
+      .post('/posts', (body: PostRequestBody) => {
         expect(body.scheduled_at).toBe('2026-12-10T15:00:00.000Z');
         expect(body).not.toHaveProperty('queue');
         expect(body).not.toHaveProperty('schedule_mode');
@@ -45,7 +47,7 @@ describe('Create Post', () => {
 
   it('adds to the queue', async () => {
     api()
-      .post('/posts', (body) => {
+      .post('/posts', (body: PostRequestBody) => {
         expect(body.queue).toBe('top');
         expect(body).not.toHaveProperty('scheduled_at');
         return true;
@@ -60,7 +62,7 @@ describe('Create Post', () => {
 
   it('sends media URLs and labels', async () => {
     api()
-      .post('/posts', (body) => {
+      .post('/posts', (body: PostRequestBody) => {
         expect(body.media).toEqual([{ url: 'https://cdn.example.com/a.png' }, { url: 'https://cdn.example.com/b.mp4' }]);
         expect(body.label_ids).toEqual(['l1']);
         return true;
@@ -79,7 +81,7 @@ describe('Create Post', () => {
 
   it('sends the Pinterest board in meta', async () => {
     api()
-      .post('/posts', (body) => {
+      .post('/posts', (body: PostRequestBody) => {
         expect(body.meta).toEqual({ link: 'https://x.com', board_id: 'b1' });
         return true;
       })
@@ -109,13 +111,14 @@ describe('Create Post', () => {
     ).rejects.toThrow(/queue: This channel has no posting times\./);
   });
 
-  it('the field list adds the schedule fields only when scheduling', () => {
-    expect(scheduleFields(null as any, bundleWith({ status: 'draft' }))).toEqual([]);
+  it('the field list adds the schedule fields only when scheduling', async () => {
+    const keysFor = async (input: PostInput): Promise<string[]> =>
+      (await appTester(scheduleFields, bundleWith(input))).map((field) => field.key);
 
-    const atTime = scheduleFields(null as any, bundleWith({ status: 'scheduled' })).map((field: any) => field.key);
-    const inQueue = scheduleFields(null as any, bundleWith({ status: 'scheduled', schedule_mode: 'queue' })).map(
-      (field: any) => field.key,
-    );
+    expect(await keysFor({ status: 'draft' })).toEqual([]);
+
+    const atTime = await keysFor({ status: 'scheduled' });
+    const inQueue = await keysFor({ status: 'scheduled', schedule_mode: 'queue' });
 
     expect(atTime).toEqual(['schedule_mode', 'scheduled_at']);
     expect(inQueue).toEqual(['schedule_mode', 'queue']);

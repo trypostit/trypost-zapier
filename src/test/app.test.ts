@@ -3,11 +3,15 @@ import { describe, expect, it } from 'vitest';
 import packageJson from '../../package.json' with { type: 'json' };
 import { App } from '@/test/helpers.js';
 
-const operations = () => [
+type Operation = { key: string; display: { label: string; description: string; hidden?: boolean }; operation: { sample?: object } };
+
+const operations = (): Operation[] => [
   ...Object.values(App.triggers ?? {}),
   ...Object.values(App.creates ?? {}),
   ...Object.values(App.searches ?? {}),
-] as any[];
+];
+
+const isVisible = (operation: Operation): boolean => operation.display.hidden !== true;
 
 describe('app definition', () => {
   it('every trigger, create and search has sample data', () => {
@@ -17,7 +21,7 @@ describe('app definition', () => {
   });
 
   it('every visible operation has a label and a description', () => {
-    for (const operation of operations().filter((item) => !item.display.hidden)) {
+    for (const operation of operations().filter(isVisible)) {
       expect(operation.display.label, operation.key).toBeTruthy();
       expect(operation.display.description.length, operation.key).toBeGreaterThan(20);
     }
@@ -29,8 +33,8 @@ describe('app definition', () => {
   });
 
   it('no trigger is a static hook', () => {
-    for (const trigger of Object.values(App.triggers ?? {}) as any[]) {
-      if (trigger.operation.type === 'hook') {
+    for (const trigger of Object.values(App.triggers ?? {})) {
+      if ('type' in trigger.operation) {
         expect(trigger.operation.performSubscribe, trigger.key).toBeTypeOf('function');
         expect(trigger.operation.performUnsubscribe, trigger.key).toBeTypeOf('function');
         expect(trigger.operation.performList, trigger.key).toBeTypeOf('function');
@@ -39,7 +43,7 @@ describe('app definition', () => {
   });
 
   it('has the full scope of the design', () => {
-    const visible = (group: Record<string, any> = {}) => Object.values(group).filter((item: any) => !item.display.hidden).length;
+    const visible = (group: Record<string, Operation> = {}): number => Object.values(group).filter(isVisible).length;
 
     expect(visible(App.triggers)).toBe(11);
     expect(visible(App.creates)).toBe(15);

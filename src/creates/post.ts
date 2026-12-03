@@ -4,7 +4,9 @@ import { apiUrl } from '@/constants.js';
 import { buildMeta, channelField, filled, labelsField, mediaUrlsField, metaJsonField, networkFields } from '@/fields.js';
 import { normalizePost } from '@/normalize.js';
 import { postSample } from '@/samples.js';
-import type { ApiRecord } from '@/types/api.js';
+import { withInput } from '@/bundle.js';
+import type { ChannelInput } from '@/types/dropdown.js';
+import type { ApiPost, Post, PostInput, PostRequestBody } from '@/types/post.js';
 
 export const statusField: PlainInputField = {
   key: 'status',
@@ -19,7 +21,7 @@ export const statusField: PlainInputField = {
   altersDynamicFields: true,
 };
 
-export const scheduleFields = (_z: ZObject, bundle: Bundle): PlainInputField[] => {
+export const scheduleFields = (_z: ZObject, bundle: Bundle<PostInput>): PlainInputField[] => {
   if (bundle.inputData.status !== 'scheduled') {
     return [];
   }
@@ -56,16 +58,30 @@ export const scheduleFields = (_z: ZObject, bundle: Bundle): PlainInputField[] =
   return [mode, { key: 'scheduled_at', label: 'Scheduled At', type: 'datetime', required: true }];
 };
 
-export const toUtc = (value: unknown): string => new Date(String(value)).toISOString();
+export const toUtc = (value: string): string => new Date(value).toISOString();
 
-export const buildPostBody = (z: ZObject, inputData: ApiRecord): ApiRecord => {
-  const body: ApiRecord = {};
+export const buildPostBody = (z: ZObject, inputData: PostInput): PostRequestBody => {
+  const body: PostRequestBody = {};
   const queued = inputData.status === 'scheduled' && inputData.schedule_mode === 'queue';
 
-  for (const key of ['social_account_id', 'content', 'status', 'content_type', 'label_ids']) {
-    if (filled(inputData[key])) {
-      body[key] = inputData[key];
-    }
+  if (filled(inputData.social_account_id)) {
+    body.social_account_id = inputData.social_account_id;
+  }
+
+  if (filled(inputData.content)) {
+    body.content = inputData.content;
+  }
+
+  if (filled(inputData.status)) {
+    body.status = inputData.status;
+  }
+
+  if (filled(inputData.content_type)) {
+    body.content_type = inputData.content_type;
+  }
+
+  if (filled(inputData.label_ids)) {
+    body.label_ids = inputData.label_ids;
   }
 
   if (queued && filled(inputData.queue)) {
@@ -77,7 +93,7 @@ export const buildPostBody = (z: ZObject, inputData: ApiRecord): ApiRecord => {
   }
 
   if (filled(inputData.media_urls)) {
-    body.media = (inputData.media_urls as string[]).map((url) => ({ url }));
+    body.media = inputData.media_urls.map((url) => ({ url }));
   }
 
   const meta = buildMeta(z, inputData);
@@ -110,11 +126,11 @@ export const createPost = {
   },
   operation: {
     inputFields: postInputFields,
-    perform: async (z: ZObject, bundle: Bundle) => {
+    perform: withInput(async (z: ZObject, bundle: Bundle<PostInput & ChannelInput>): Promise<Post> => {
       const response = await z.request({ url: apiUrl('/posts'), method: 'POST', body: buildPostBody(z, bundle.inputData) });
 
-      return normalizePost(response.data as ApiRecord);
-    },
+      return normalizePost(response.data as ApiPost);
+    }),
     sample: postSample,
   },
 };

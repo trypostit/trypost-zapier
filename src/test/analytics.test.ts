@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import postMetrics from '@/test/fixtures/postMetrics.json' with { type: 'json' };
 import workspaceAnalytics from '@/test/fixtures/workspaceAnalytics.json' with { type: 'json' };
-import { App, api, appTester, bundleWith } from '@/test/helpers.js';
+import { api, appTester, bundleWith } from '@/test/helpers.js';
+import { getPostMetrics, getWorkspaceAnalytics } from '@/creates/analytics.js';
 
 describe('metrics and analytics', () => {
   it('post metrics take each value', async () => {
     api().get('/posts/p1/metrics').reply(200, postMetrics);
 
-    const result = await appTester(App.creates.get_post_metrics.operation.perform, bundleWith({ post_id: 'p1' }));
+    const result = await appTester(getPostMetrics.operation.perform, bundleWith({ post_id: 'p1' }));
 
     expect(result).toMatchObject({
       post_id: postMetrics.post_id,
@@ -25,7 +26,7 @@ describe('metrics and analytics', () => {
   it('post metrics keep null snapshot counts', async () => {
     api().get('/posts/p1/metrics').reply(200, postMetrics);
 
-    const result = await appTester(App.creates.get_post_metrics.operation.perform, bundleWith({ post_id: 'p1' }));
+    const result = await appTester(getPostMetrics.operation.perform, bundleWith({ post_id: 'p1' }));
 
     expect(result).toHaveProperty('views_count', null);
     expect(result).toHaveProperty('reach_count', null);
@@ -36,7 +37,7 @@ describe('metrics and analytics', () => {
       .get('/posts/p1/metrics')
       .reply(200, { ...postMetrics, metrics: { available: false, reason: 'not_published', publication: null, snapshot: null, metrics: {} } });
 
-    const result = await appTester(App.creates.get_post_metrics.operation.perform, bundleWith({ post_id: 'p1' }));
+    const result = await appTester(getPostMetrics.operation.perform, bundleWith({ post_id: 'p1' }));
 
     expect(result).toMatchObject({ available: false, reason: 'not_published' });
   });
@@ -48,7 +49,7 @@ describe('metrics and analytics', () => {
       .reply(200, workspaceAnalytics);
 
     await appTester(
-      App.creates.get_workspace_analytics.operation.perform,
+      getWorkspaceAnalytics.operation.perform,
       bundleWith({ range: '7d', channel_ids: ['a1', 'a2'] }),
     );
   });
@@ -60,7 +61,7 @@ describe('metrics and analytics', () => {
       .reply(200, workspaceAnalytics);
 
     await appTester(
-      App.creates.get_workspace_analytics.operation.perform,
+      getWorkspaceAnalytics.operation.perform,
       bundleWith({ range: 'custom', start: '2026-11-01T00:00:00-03:00', end: '2026-11-30T00:00:00-03:00' }),
     );
   });
@@ -68,7 +69,7 @@ describe('metrics and analytics', () => {
   it('analytics names summary values, previous and change', async () => {
     api().get('/analytics').query({ range: '30d' }).reply(200, workspaceAnalytics);
 
-    const result = await appTester(App.creates.get_workspace_analytics.operation.perform, bundleWith({}));
+    const result = await appTester(getWorkspaceAnalytics.operation.perform, bundleWith({}));
 
     expect(result).toMatchObject({
       start: '2026-10-02',

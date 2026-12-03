@@ -1,6 +1,9 @@
 import type { Bundle, ZObject } from 'zapier-platform-core';
 
 import { latestPosts, makePostHookTrigger, subscribeHook, unsubscribeHook, verifiedBody } from '@/triggers/postHook.js';
+import { withInput } from '@/bundle.js';
+import type { DeletedPost } from '@/types/post.js';
+import type { ChannelFilterInput } from '@/types/webhook.js';
 
 export const postCreated = makePostHookTrigger({
   key: 'post_created',
@@ -54,7 +57,7 @@ export const postRestored = makePostHookTrigger({
   description: 'Triggers when a post marked deleted on its network is seen there again.',
 });
 
-const deletedSample = { id: '9d3c1f2a-6b4e-4c8a-9f1e-2a7b5c8d0e41', workspace_id: '9a0b1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d' };
+const deletedSample: DeletedPost = { id: '9d3c1f2a-6b4e-4c8a-9f1e-2a7b5c8d0e41', workspace_id: '9a0b1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d' };
 
 export const postDeleted = {
   key: 'post_deleted',
@@ -68,16 +71,16 @@ export const postDeleted = {
     type: 'hook' as const,
     performSubscribe: subscribeHook('post.deleted'),
     performUnsubscribe: unsubscribeHook,
-    perform: async (_z: ZObject, bundle: Bundle) => {
-      const body = verifiedBody(bundle);
+    perform: withInput(async (_z: ZObject, bundle: Bundle<ChannelFilterInput>): Promise<DeletedPost[]> => {
+      const body = verifiedBody<DeletedPost>(bundle);
 
       if (!body || body.type !== 'post.deleted') {
         return [];
       }
 
-      return [{ id: body.data?.id, workspace_id: body.data?.workspace_id }];
-    },
-    performList: async (z: ZObject) =>
+      return [{ id: body.data.id, workspace_id: body.data.workspace_id }];
+    }),
+    performList: async (z: ZObject): Promise<DeletedPost[]> =>
       (await latestPosts(z)).map((post) => ({ id: post.id, workspace_id: post.workspace_id ?? deletedSample.workspace_id })),
     sample: deletedSample,
   },

@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 
 import { normalizePost } from '@/normalize.js';
 import { webhookPost } from '@/test/fixtures/posts.js';
-import { App, api, appTester, bundleWith } from '@/test/helpers.js';
+import { api, appTester, bundleWith } from '@/test/helpers.js';
+import { hookTriggers, postDeleted, postPublished, postUnscheduled } from '@/triggers/hooks.js';
 
 const SECRET = 's3cret';
 const sign = (content: string) => createHmac('sha256', SECRET).update(content).digest('hex');
@@ -25,7 +26,7 @@ const publishedContent = JSON.stringify({
   created_at: '2026-12-10T15:00:05+00:00',
 });
 
-const published = () => App.triggers.post_published.operation;
+const published = () => postPublished.operation;
 
 const listPage = (data: unknown[]) => ({ data, links: {}, meta: { current_page: 1, last_page: 1 } });
 
@@ -72,12 +73,12 @@ describe('instant triggers', () => {
 
   it('perform verifies the raw bytes', async () => {
     const content =
-      '{"id":"evt2","type":"post.published","data":{"id":"p9","content":"Caf\\u00e9 https:\\/\\/x.com","labels":[]},"created_at":"2026-12-10T15:00:05+00:00"}';
+      '{"id":"evt2","type":"post.published","data":{"id":"p9","content":"R\\u00e9sum\\u00e9 https:\\/\\/x.com","labels":[]},"created_at":"2026-12-10T15:00:05+00:00"}';
 
     const result = await appTester(published().perform, delivery(content, sign(content)));
 
     expect(result).toHaveLength(1);
-    expect(result[0]).toMatchObject({ id: 'p9', content: 'Café https://x.com' });
+    expect(result[0]).toMatchObject({ id: 'p9', content: 'Résumé https://x.com' });
   });
 
   it("perform drops TryPost's test ping", async () => {
@@ -107,7 +108,7 @@ describe('instant triggers', () => {
   it('performList lists published posts', async () => {
     api().get('/posts').query({ status: 'published' }).reply(200, listPage([webhookPost]));
 
-    const result = await appTester(published().performList, bundleWith());
+    const result = await appTester(published().performList, bundleWith({}));
 
     expect(result).toEqual([normalizePost(webhookPost)]);
   });
@@ -115,7 +116,7 @@ describe('instant triggers', () => {
   it('post_unscheduled performList lists the latest posts', async () => {
     api().get('/posts').reply(200, listPage([webhookPost]));
 
-    const result = await appTester(App.triggers.post_unscheduled.operation.performList, bundleWith());
+    const result = await appTester(postUnscheduled.operation.performList, bundleWith({}));
 
     expect(result).toHaveLength(1);
   });
@@ -123,24 +124,25 @@ describe('instant triggers', () => {
   it('post_deleted returns id and workspace_id', async () => {
     const content = JSON.stringify({ id: 'evt3', type: 'post.deleted', data: { id: 'p1', workspace_id: 'w1' } });
 
-    const result = await appTester(App.triggers.post_deleted.operation.perform, delivery(content, sign(content)));
+    const result = await appTester(postDeleted.operation.perform, delivery(content, sign(content)));
 
     expect(result).toEqual([{ id: 'p1', workspace_id: 'w1' }]);
-    expect(App.triggers.post_deleted.operation.sample).toEqual({ id: expect.any(String), workspace_id: expect.any(String) });
+    expect(postDeleted.operation.sample).toEqual({ id: expect.any(String), workspace_id: expect.any(String) });
   });
 
   it('every post event has its trigger', () => {
-    for (const key of [
-      'post_created',
-      'post_scheduled',
-      'post_unscheduled',
-      'post_published',
-      'post_failed',
-      'post_deleted',
-      'post_deleted_on_network',
-      'post_restored',
-    ]) {
-      expect(App.triggers[key]?.operation.type).toBe('hook');
-    }
+    expect(hookTriggers.map((trigger) => trigger.key).sort()).toEqual(
+      [
+        'post_created',
+        'post_scheduled',
+        'post_unscheduled',
+        'post_published',
+        'post_failed',
+        'post_deleted',
+        'post_deleted_on_network',
+        'post_restored',
+      ].sort(),
+    );
+    expect(hookTriggers.every((trigger) => trigger.operation.type === 'hook')).toBe(true);
   });
 });

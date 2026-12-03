@@ -2,14 +2,16 @@ import { describe, expect, it } from 'vitest';
 
 import { normalizePost } from '@/normalize.js';
 import { restPost } from '@/test/fixtures/posts.js';
-import { App, api, appTester, bundleWith } from '@/test/helpers.js';
+import { api, appTester, bundleWith } from '@/test/helpers.js';
+import { createPostsBatch } from '@/creates/postBatch.js';
+import type { PostBatchRequestBody } from '@/types/post.js';
 
-const perform = () => App.creates.create_posts_batch.operation.perform;
+const perform = () => createPostsBatch.operation.perform;
 
 describe('Create Posts on Several Channels', () => {
   it('sends one destination per channel with the shared meta', async () => {
     const scope = api()
-      .post('/posts/batch', (body) => {
+      .post('/posts/batch', (body: PostBatchRequestBody) => {
         expect(body).toEqual({
           status: 'scheduled',
           content: 'Hello',
@@ -40,7 +42,7 @@ describe('Create Posts on Several Channels', () => {
 
   it('sends destinations without meta when none is set', async () => {
     api()
-      .post('/posts/batch', (body) => {
+      .post('/posts/batch', (body: PostBatchRequestBody) => {
         expect(body.destinations).toEqual([{ social_account_id: 'a1' }]);
         return true;
       })

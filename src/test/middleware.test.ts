@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { App, api, appTester, bundleWith } from '@/test/helpers.js';
+import { api, appTester, bundleWith } from '@/test/helpers.js';
+import authentication from '@/authentication.js';
 
-const callApi = () => appTester(App.authentication.test, bundleWith());
+const callApi = () => appTester(authentication.test, bundleWith({}));
 
 describe('error handling', () => {
   it('401 asks for a new API key', async () => {

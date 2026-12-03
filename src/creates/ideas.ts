@@ -4,13 +4,35 @@ import { apiUrl } from '@/constants.js';
 import { filled, labelsField } from '@/fields.js';
 import { normalizeIdea, normalizeLabel } from '@/normalize.js';
 import { ideaSample, labelSample } from '@/samples.js';
-import type { ApiRecord } from '@/types/api.js';
+import { withInput } from '@/bundle.js';
+import type { Deleted } from '@/types/api.js';
+import type { ApiIdea, Idea, IdeaInput, IdeaRequestBody } from '@/types/idea.js';
+import type { ApiLabel, CreateLabelInput, Label, LabelRequestBody } from '@/types/label.js';
 
 const DEFAULT_LABEL_COLOR = '#6366F1';
 const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
 
-const pick = (inputData: ApiRecord, keys: string[]): ApiRecord =>
-  Object.fromEntries(keys.filter((key) => filled(inputData[key])).map((key) => [key, inputData[key]]));
+const ideaBody = (inputData: IdeaInput): IdeaRequestBody => {
+  const body: IdeaRequestBody = {};
+
+  if (filled(inputData.title)) {
+    body.title = inputData.title;
+  }
+
+  if (filled(inputData.body)) {
+    body.body = inputData.body;
+  }
+
+  if (filled(inputData.idea_stage_id)) {
+    body.idea_stage_id = inputData.idea_stage_id;
+  }
+
+  if (filled(inputData.label_ids)) {
+    body.label_ids = inputData.label_ids;
+  }
+
+  return body;
+};
 
 const ideaIdField: PlainInputField = {
   key: 'idea_id',
@@ -23,10 +45,8 @@ const ideaIdField: PlainInputField = {
 
 const stageField: PlainInputField = { key: 'idea_stage_id', label: 'Stage', dynamic: 'idea_stage_list.id.name', helpText: 'Leave empty for Unassigned.' };
 
-const IDEA_KEYS = ['title', 'body', 'idea_stage_id', 'label_ids'];
-
-const sendIdea = async (z: ZObject, method: 'POST' | 'PUT', path: string, body: ApiRecord) =>
-  normalizeIdea((await z.request({ url: apiUrl(path), method, body })).data as ApiRecord);
+const sendIdea = async (z: ZObject, method: 'POST' | 'PUT', path: string, body: IdeaRequestBody): Promise<Idea> =>
+  normalizeIdea((await z.request({ url: apiUrl(path), method, body })).data as ApiIdea);
 
 export const createIdea = {
   key: 'create_idea',
@@ -38,8 +58,8 @@ export const createIdea = {
       { key: 'body', label: 'Body', type: 'text' },
       stageField,
       labelsField,
-    ] as InputField[],
-    perform: (z: ZObject, bundle: Bundle) => sendIdea(z, 'POST', '/ideas', pick(bundle.inputData, IDEA_KEYS)),
+    ] satisfies InputField[],
+    perform: withInput((z: ZObject, bundle: Bundle<IdeaInput>) => sendIdea(z, 'POST', '/ideas', ideaBody(bundle.inputData))),
     sample: ideaSample,
   },
 };
@@ -49,9 +69,8 @@ export const updateIdea = {
   noun: 'Idea',
   display: { label: 'Update Idea', description: 'Changes the title, body, stage or labels of an idea. Empty fields are left as they are.' },
   operation: {
-    inputFields: [ideaIdField, { key: 'title', label: 'Title' }, { key: 'body', label: 'Body', type: 'text' }, stageField, labelsField] as InputField[],
-    perform: (z: ZObject, bundle: Bundle) =>
-      sendIdea(z, 'PUT', `/ideas/${bundle.inputData.idea_id}`, pick(bundle.inputData, IDEA_KEYS)),
+    inputFields: [ideaIdField, { key: 'title', label: 'Title' }, { key: 'body', label: 'Body', type: 'text' }, stageField, labelsField] satisfies InputField[],
+    perform: withInput((z: ZObject, bundle: Bundle<IdeaInput>) => sendIdea(z, 'PUT', `/ideas/${bundle.inputData.idea_id}`, ideaBody(bundle.inputData))),
     sample: ideaSample,
   },
 };
@@ -61,9 +80,9 @@ export const moveIdea = {
   noun: 'Idea',
   display: { label: 'Move Idea to Stage', description: 'Moves an idea to another stage of the ideas board.' },
   operation: {
-    inputFields: [ideaIdField, { ...stageField, required: true }] as InputField[],
-    perform: (z: ZObject, bundle: Bundle) =>
-      sendIdea(z, 'PUT', `/ideas/${bundle.inputData.idea_id}`, { idea_stage_id: bundle.inputData.idea_stage_id }),
+    inputFields: [ideaIdField, { ...stageField, required: true }] satisfies InputField[],
+    perform: withInput((z: ZObject, bundle: Bundle<IdeaInput>) =>
+      sendIdea(z, 'PUT', `/ideas/${bundle.inputData.idea_id}`, { idea_stage_id: bundle.inputData.idea_stage_id })),
     sample: ideaSample,
   },
 };
@@ -74,12 +93,12 @@ export const deleteIdea = {
   display: { label: 'Delete Idea', description: 'Deletes an idea from TryPost.' },
   operation: {
     inputFields: [ideaIdField],
-    perform: async (z: ZObject, bundle: Bundle) => {
+    perform: withInput(async (z: ZObject, bundle: Bundle<Required<Pick<IdeaInput, 'idea_id'>>>): Promise<Deleted> => {
       await z.request({ url: apiUrl(`/ideas/${bundle.inputData.idea_id}`), method: 'DELETE' });
 
       return { id: bundle.inputData.idea_id, deleted: true };
-    },
-    sample: { id: ideaSample.id, deleted: true },
+    }),
+    sample: { id: ideaSample.id, deleted: true } satisfies Deleted,
   },
 };
 
@@ -91,18 +110,19 @@ export const createLabel = {
     inputFields: [
       { key: 'name', label: 'Name', required: true },
       { key: 'color', label: 'Color', helpText: `Hex color like ${DEFAULT_LABEL_COLOR}.`, default: DEFAULT_LABEL_COLOR },
-    ] as InputField[],
-    perform: async (z: ZObject, bundle: Bundle) => {
+    ] satisfies InputField[],
+    perform: withInput(async (z: ZObject, bundle: Bundle<CreateLabelInput>): Promise<Label> => {
       const color = bundle.inputData.color || DEFAULT_LABEL_COLOR;
 
-      if (!HEX_COLOR.test(String(color))) {
+      if (!HEX_COLOR.test(color)) {
         throw new z.errors.Error('Color must be a hex color like #RRGGBB.', 'InvalidData', 400);
       }
 
-      const response = await z.request({ url: apiUrl('/labels'), method: 'POST', body: { name: bundle.inputData.name, color } });
+      const body: LabelRequestBody = { name: bundle.inputData.name, color };
+      const response = await z.request({ url: apiUrl('/labels'), method: 'POST', body });
 
-      return normalizeLabel(response.data as ApiRecord);
-    },
+      return normalizeLabel(response.data as ApiLabel);
+    }),
     sample: labelSample,
   },
 };

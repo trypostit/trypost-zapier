@@ -1,4 +1,21 @@
-export const webhookPost = {
+import type { ApiIdea } from '@/types/idea.js';
+import type { ApiLabel } from '@/types/label.js';
+import type { ApiPost } from '@/types/post.js';
+import type { ApiSocialAccount } from '@/types/socialAccount.js';
+
+export const restLabel: ApiLabel = { id: 'l1', name: 'Launch', color: '#FF0000', created_at: '2026-12-01 10:00:00', updated_at: '2026-12-01 10:00:00' };
+
+export const restAccount: ApiSocialAccount = {
+  id: 'a2',
+  platform: 'x',
+  display_name: 'Acme',
+  username: 'acme',
+  status: 'connected',
+  has_posting_schedule: true,
+  timezone: 'America/New_York',
+};
+
+export const webhookPost: ApiPost = {
   id: 'p1',
   workspace_id: 'w1',
   user_id: 'u1',
@@ -9,7 +26,7 @@ export const webhookPost = {
   published_at: null,
   created_at: '2026-12-03T10:00:00+00:00',
   updated_at: '2026-12-03T10:05:00+00:00',
-  author: { id: 'u1', name: 'Ana Souza' },
+  author: { id: 'u1', name: 'Jane Cooper' },
   workspace: { id: 'w1', name: 'Acme' },
   labels: [
     { id: 'l1', name: 'Launch', color: '#FF0000' },
@@ -30,10 +47,10 @@ export const webhookPost = {
   social_account: { id: 'a1', platform: 'linkedin', display_name: 'Acme Inc', username: 'acme', status: 'connected' },
 };
 
-export const restPost = {
+export const restPost: ApiPost = {
   id: 'p2',
   post_group_id: 'g1',
-  author: { id: 'u1', name: 'Ana Souza' },
+  author: { id: 'u1', name: 'Jane Cooper' },
   content: '<p>Hello</p>',
   media: [],
   status: 'published',
@@ -55,21 +72,13 @@ export const restPost = {
   display_name: 'Acme',
   display_username: 'acme',
   display_avatar: null,
-  social_account: {
-    id: 'a2',
-    platform: 'x',
-    display_name: 'Acme',
-    username: 'acme',
-    status: 'connected',
-    has_posting_schedule: true,
-    timezone: 'America/Sao_Paulo',
-  },
-  labels: [{ id: 'l1', name: 'Launch', color: '#FF0000', created_at: '2026-12-01 10:00:00', updated_at: '2026-12-01 10:00:00' }],
+  social_account: restAccount,
+  labels: [restLabel],
   created_at: '2026-12-03 10:00:00',
   updated_at: '2026-12-03 10:05:00',
 };
 
-export const restIdea = {
+export const restIdea: ApiIdea = {
   id: 'i1',
   idea_stage_id: 's1',
   title: 'Holiday campaign',
@@ -80,7 +89,3 @@ export const restIdea = {
   created_at: '2026-12-03 10:00:00',
   updated_at: '2026-12-03 10:00:00',
 };
-
-export const restAccount = restPost.social_account;
-
-export const restLabel = restPost.labels[0];

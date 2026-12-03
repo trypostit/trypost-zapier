@@ -5,9 +5,8 @@ import { channelField, labelsField, mediaUrlsField, metaJsonField } from '@/fiel
 import { normalizePost } from '@/normalize.js';
 import { postSample } from '@/samples.js';
 import { buildPostBody, scheduleFields, statusField } from '@/creates/post.js';
-import type { ApiRecord } from '@/types/api.js';
-import type { PostBatchResponse } from '@/types/post.js';
-
+import { withInput } from '@/bundle.js';
+import type { PostBatch, PostBatchInput, PostBatchRequestBody, PostBatchResponse, PostDestination } from '@/types/post.js';
 
 export const createPostsBatch = {
   key: 'create_posts_batch',
@@ -36,21 +35,18 @@ export const createPostsBatch = {
         helpText:
           'Advanced. One JSON object of network settings sent to every channel; each channel uses only the settings of its network. See [network settings](https://docs.trypost.it/api-reference/posts/create-posts-in-batch).',
       },
-    ] as InputField[],
-    perform: async (z: ZObject, bundle: Bundle) => {
-      const { meta, ...shared } = buildPostBody(z, bundle.inputData);
-      const accountIds = (bundle.inputData.social_account_ids ?? []) as string[];
-      const destinations = accountIds.map((id) => (meta ? { social_account_id: id, meta } : { social_account_id: id }));
+    ] satisfies InputField[],
+    perform: withInput(async (z: ZObject, bundle: Bundle<PostBatchInput>): Promise<PostBatch> => {
+      const { social_account_ids: accountIds = [], ...input } = bundle.inputData;
+      const { meta, ...shared } = buildPostBody(z, input);
+      const destinations = accountIds.map((id): PostDestination => (meta ? { social_account_id: id, meta } : { social_account_id: id }));
+      const body: PostBatchRequestBody = { ...shared, destinations };
 
-      const response = await z.request({
-        url: apiUrl('/posts/batch'),
-        method: 'POST',
-        body: { ...shared, destinations },
-      });
-      const posts = ((response.data as PostBatchResponse).posts ?? []).map(normalizePost);
+      const response = await z.request({ url: apiUrl('/posts/batch'), method: 'POST', body });
+      const posts = (response.data as PostBatchResponse).posts.map(normalizePost);
 
       return { posts, post_ids: posts.map((post) => post.id).join(', ') };
-    },
+    }),
     sample: { posts: [postSample], post_ids: postSample.id },
   },
 };

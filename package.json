@@ -3,11 +3,12 @@
   "version": "1.0.0",
   "description": "TryPost is an agentic social media scheduler for planning, writing, and publishing on autopilot with your favorite AI agents.",
   "scripts": {
-    "test": "rimraf ./dist ./build && tsc && tsc-alias && vitest --run",
+    "test": "rimraf ./dist ./build && tsc -p tsconfig.typecheck.json && tsc && tsc-alias && vitest --run",
     "clean": "rimraf ./dist ./build",
     "build": "rimraf ./dist ./build && tsc && tsc-alias",
     "dev": "rimraf ./dist ./build && tsc --watch",
-    "_zapier-build": "rimraf ./dist ./build && tsc && tsc-alias"
+    "_zapier-build": "rimraf ./dist ./build && tsc && tsc-alias",
+    "typecheck": "tsc -p tsconfig.typecheck.json"
   },
   "dependencies": {
     "zapier-platform-core": "19.3.0"

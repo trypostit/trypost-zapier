@@ -1,7 +1,10 @@
+import type { Bundle, ZObject } from 'zapier-platform-core';
 import { describe, expect, it } from 'vitest';
 
 import { buildMeta, networkFields } from '@/fields.js';
-import { App, api, appTester, bundleWith } from '@/test/helpers.js';
+import { api, appTester, bundleWith } from '@/test/helpers.js';
+import { channelList, contentTypeList, ideaList, ideaStageList, pinterestBoardList, postList, tiktokPrivacyList } from '@/dropdowns/index.js';
+import type { PostInput } from '@/types/post.js';
 
 const page = (data: unknown[], current: number, last: number) => ({
   data,
@@ -19,7 +22,7 @@ describe('dropdowns', () => {
     api().get('/social-accounts').query({ page: '1' }).reply(200, page([accounts[0]], 1, 2));
     api().get('/social-accounts').query({ page: '2' }).reply(200, page([accounts[1]], 2, 2));
 
-    const result = await appTester(App.triggers.channel_list.operation.perform, bundleWith());
+    const result = await appTester(channelList.operation.perform, bundleWith({}));
 
     expect(result).toEqual([
       { id: 'a1', name: 'pinterest · Acme Pins (@acmepins)' },
@@ -39,7 +42,7 @@ describe('dropdowns', () => {
       });
 
     const result = await appTester(
-      App.triggers.content_type_list.operation.perform,
+      contentTypeList.operation.perform,
       bundleWith({ social_account_id: 'a1' }),
     );
 
@@ -52,7 +55,7 @@ describe('dropdowns', () => {
       .reply(200, { boards: [{ id: 'b1', name: 'Product updates' }], truncated: false });
 
     const result = await appTester(
-      App.triggers.pinterest_board_list.operation.perform,
+      pinterestBoardList.operation.perform,
       bundleWith({ social_account_id: 'a1' }),
     );
 
@@ -65,7 +68,7 @@ describe('dropdowns', () => {
       .reply(200, { can_post: true, privacy_level_options: ['PUBLIC_TO_EVERYONE', 'SELF_ONLY'] });
 
     const result = await appTester(
-      App.triggers.tiktok_privacy_list.operation.perform,
+      tiktokPrivacyList.operation.perform,
       bundleWith({ social_account_id: 'a3' }),
     );
 
@@ -78,7 +81,7 @@ describe('dropdowns', () => {
   it('idea_stage_list reads the plain list', async () => {
     api().get('/idea-stages').reply(200, [{ id: 's1', name: 'Backlog' }]);
 
-    const result = await appTester(App.triggers.idea_stage_list.operation.perform, bundleWith());
+    const result = await appTester(ideaStageList.operation.perform, bundleWith({}));
 
     expect(result).toEqual([{ id: 's1', name: 'Backlog' }]);
   });
@@ -98,14 +101,14 @@ describe('network fields', () => {
   });
 
   it('returns nothing before a channel is chosen', async () => {
-    expect(await appTester(networkFields, bundleWith())).toEqual([]);
+    expect(await appTester(networkFields, bundleWith({}))).toEqual([]);
   });
 });
 
 describe('buildMeta', () => {
   it('merges JSON and dynamic fields', async () => {
     const meta = await appTester(
-      (z: any, bundle: any) => buildMeta(z, bundle.inputData),
+      (z: ZObject, bundle: Bundle<PostInput>) => buildMeta(z, bundle.inputData),
       bundleWith({ meta_json: '{"link":"https://x.com"}', board_id: 'b1' }),
     );
 
@@ -113,12 +116,12 @@ describe('buildMeta', () => {
   });
 
   it('is undefined when nothing is set', async () => {
-    expect(await appTester((z: any, bundle: any) => buildMeta(z, bundle.inputData), bundleWith())).toBeUndefined();
+    expect(await appTester((z: ZObject, bundle: Bundle<PostInput>) => buildMeta(z, bundle.inputData), bundleWith({}))).toBeUndefined();
   });
 
   it('rejects a JSON array', async () => {
     await expect(
-      appTester((z: any, bundle: any) => buildMeta(z, bundle.inputData), bundleWith({ meta_json: '[1]' })),
+      appTester((z: ZObject, bundle: Bundle<PostInput>) => buildMeta(z, bundle.inputData), bundleWith({ meta_json: '[1]' })),
     ).rejects.toThrow(/Network settings must be a JSON object/);
   });
 });
@@ -130,7 +133,7 @@ describe('record dropdowns', () => {
       .query({ page: '1' })
       .reply(200, page([{ id: 'p1', content: '<p>Launch day is here, with a long text that goes on</p>', display_name: 'Acme', platform: 'x' }], 1, 1));
 
-    const result = await appTester(App.triggers.post_list.operation.perform, bundleWith({}, { meta: { page: 0 } }));
+    const result = await appTester(postList.operation.perform, bundleWith({}, { meta: { page: 0 } }));
 
     expect(result).toEqual([{ id: 'p1', name: 'x · Acme: Launch day is here, with a long text tha…' }]);
   });
@@ -138,7 +141,7 @@ describe('record dropdowns', () => {
   it('idea_list names ideas by title', async () => {
     api().get('/ideas').query({ page: '2' }).reply(200, page([{ id: 'i1', title: 'Holiday campaign' }], 2, 3));
 
-    const result = await appTester(App.triggers.idea_list.operation.perform, bundleWith({}, { meta: { page: 1 } }));
+    const result = await appTester(ideaList.operation.perform, bundleWith({}, { meta: { page: 1 } }));
 
     expect(result).toEqual([{ id: 'i1', name: 'Holiday campaign' }]);
   });

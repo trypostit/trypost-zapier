@@ -1,8 +1,7 @@
-import type { ApiRecord } from '@/types/api.js';
-import type { Idea } from '@/types/idea.js';
-import type { Label, LabelRef } from '@/types/label.js';
-import type { Post } from '@/types/post.js';
-import type { SocialAccount } from '@/types/socialAccount.js';
+import type { ApiIdea, Idea } from '@/types/idea.js';
+import type { ApiLabel, Label, LabelRef } from '@/types/label.js';
+import type { ApiPost, Post } from '@/types/post.js';
+import type { ApiSocialAccount, SocialAccount } from '@/types/socialAccount.js';
 
 const ENTITIES: Record<string, string> = {
   '&amp;': '&',
@@ -36,10 +35,10 @@ export const htmlToText = (html: string | null | undefined): string => {
     .trim();
 };
 
-const labelRefs = (labels: ApiRecord[] | null | undefined): LabelRef[] =>
+const labelRefs = (labels: ApiLabel[] | null | undefined): LabelRef[] =>
   (labels ?? []).map((label) => ({ id: label.id, name: label.name }));
 
-export const normalizePost = (raw: ApiRecord): Post => {
+export const normalizePost = (raw: ApiPost): Post => {
   const account = raw.social_account ?? null;
   const labels = labelRefs(raw.labels);
 
@@ -66,7 +65,7 @@ export const normalizePost = (raw: ApiRecord): Post => {
   };
 };
 
-export const normalizeIdea = (raw: ApiRecord): Idea => {
+export const normalizeIdea = (raw: ApiIdea): Idea => {
   const labels = labelRefs(raw.labels);
 
   return {
@@ -81,7 +80,7 @@ export const normalizeIdea = (raw: ApiRecord): Idea => {
   };
 };
 
-export const normalizeAccount = (raw: ApiRecord): SocialAccount => ({
+export const normalizeAccount = (raw: ApiSocialAccount): SocialAccount => ({
   id: raw.id,
   network: raw.platform ?? null,
   name: raw.display_name ?? null,
@@ -91,7 +90,7 @@ export const normalizeAccount = (raw: ApiRecord): SocialAccount => ({
   timezone: raw.timezone ?? null,
 });
 
-export const normalizeLabel = (raw: ApiRecord): Label => ({
+export const normalizeLabel = (raw: ApiLabel): Label => ({
   id: raw.id,
   name: raw.name,
   color: raw.color ?? null,
