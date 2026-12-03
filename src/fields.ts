@@ -4,6 +4,14 @@ import { apiUrl } from './constants.js';
 
 type Raw = Record<string, any>;
 
+export const filled = (value: unknown): boolean => {
+  if (Array.isArray(value)) {
+    return value.length > 0;
+  }
+
+  return value !== undefined && value !== null && value !== '';
+};
+
 export const fetchAllPages = async (z: ZObject, path: string, params: Record<string, unknown> = {}): Promise<Raw[]> => {
   const items: Raw[] = [];
   let page = 1;

@@ -1,19 +1,11 @@
 import type { Bundle, InputField, PlainInputField, ZObject } from 'zapier-platform-core';
 
 import { apiUrl } from '../constants.js';
-import { buildMeta, channelField, labelsField, mediaUrlsField, metaJsonField, networkFields } from '../fields.js';
+import { buildMeta, channelField, filled, labelsField, mediaUrlsField, metaJsonField, networkFields } from '../fields.js';
 import { normalizePost } from '../normalize.js';
 import { postSample } from '../samples.js';
 
 type Raw = Record<string, any>;
-
-const filled = (value: unknown): boolean => {
-  if (Array.isArray(value)) {
-    return value.length > 0;
-  }
-
-  return value !== undefined && value !== null && value !== '';
-};
 
 export const statusField: PlainInputField = {
   key: 'status',
