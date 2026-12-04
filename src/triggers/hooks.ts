@@ -47,12 +47,6 @@ export const postDeletedOnNetwork = makePostHookTrigger({
   description: 'Triggers when a published post is deleted on its network.',
 });
 
-export const postRestored = makePostHookTrigger({
-  event: 'post.restored',
-  label: 'Post Restored',
-  description: 'Triggers when a post marked deleted on its network is seen there again.',
-});
-
 export const postDeleted = {
   key: 'post_deleted',
   noun: 'Post',
@@ -78,6 +72,6 @@ export const postDeleted = {
   },
 };
 
-export const postHookTriggers = [postCreated, postScheduled, postUnscheduled, postPublished, postFailed, postDeletedOnNetwork, postRestored];
+export const postHookTriggers = [postCreated, postScheduled, postUnscheduled, postPublished, postFailed, postDeletedOnNetwork];
 
 export const hookTriggers = [...postHookTriggers, postDeleted];

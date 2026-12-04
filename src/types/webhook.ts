@@ -7,8 +7,7 @@ export type WebhookEvent =
   | 'post.published'
   | 'post.failed'
   | 'post.deleted'
-  | 'post.deleted_on_network'
-  | 'post.restored';
+  | 'post.deleted_on_network';
 
 export type WebhookRequestBody = { endpoint: string; events: WebhookEvent[] };
 

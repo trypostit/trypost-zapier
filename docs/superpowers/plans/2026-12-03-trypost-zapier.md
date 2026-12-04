@@ -139,7 +139,7 @@ test/                          one *.test.ts per src file with behaviour, plus t
 
 **Interfaces:**
 - Consumes: `normalizePost`, `postSample`, `channelField`, `apiUrl`.
-- Produces: `makePostHookTrigger({ key, event, noun, label, description, sampleStatus?: string })`. `hooks.ts` builds `post_created` (`post.created`), `post_scheduled`, `post_unscheduled`, `post_published`, `post_failed`, `post_deleted_on_network`, `post_restored` with it. `sampleStatus` is `scheduled`, `published` and `failed` for those three triggers; the others list the latest posts.
+- Produces: `makePostHookTrigger({ key, event, noun, label, description, sampleStatus?: string })`. `hooks.ts` builds `post_created` (`post.created`), `post_scheduled`, `post_unscheduled`, `post_published`, `post_failed`, `post_deleted_on_network` with it. `sampleStatus` is `scheduled`, `published` and `failed` for those three triggers; the others list the latest posts.
 - `post_deleted` is its own trigger in `hooks.ts`: TryPost sends only `{ id, workspace_id }` for `post.deleted` (`SendPostDeletedWebhook.php:24`), so its output and sample are `{ id, workspace_id }`, it has no Channel field, and `performList` maps the latest posts to that shape. It reuses the subscribe, unsubscribe and signature helpers exported from `postHook.ts` (`subscribeHook(event)`, `unsubscribeHook`, `verifiedBody(bundle): object | null`).
 - `post_scheduled`'s help text says it fires again each time a post is rescheduled.
 

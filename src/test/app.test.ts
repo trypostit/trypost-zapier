@@ -42,7 +42,7 @@ describe('app definition', () => {
   it('has the full scope of the design', () => {
     const visible = (group: Record<string, OperationDefinition> = {}): number => Object.values(group).filter(isVisible).length;
 
-    expect(visible(App.triggers)).toBe(11);
+    expect(visible(App.triggers)).toBe(10);
     expect(visible(App.creates)).toBe(15);
     expect(visible(App.searches)).toBe(4);
   });

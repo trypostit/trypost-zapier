@@ -23,7 +23,7 @@ const delivery = (content: string, signature: string | null, inputData: JsonObje
 
 const webhook = (event: WebhookEvent): ApiWebhook => ({ id: 'wh1', endpoint: 'https://hooks.zapier.com/abc', events: [event], status: 'active', signing_secret: SECRET });
 
-const POST_EVENTS: WebhookEvent[] = ['post.created', 'post.scheduled', 'post.unscheduled', 'post.published', 'post.failed', 'post.deleted_on_network', 'post.restored'];
+const POST_EVENTS: WebhookEvent[] = ['post.created', 'post.scheduled', 'post.unscheduled', 'post.published', 'post.failed', 'post.deleted_on_network'];
 
 const HOOK_EVENTS: WebhookEvent[] = [...POST_EVENTS, 'post.deleted'];
 

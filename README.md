@@ -51,7 +51,6 @@ Instant triggers use TryPost webhooks, so they fire as soon as the event happens
 | Post Failed | A post fails to publish. |
 | Post Deleted | A post is deleted in TryPost (only its ID is sent). |
 | Post Deleted on Network | A published post is deleted on its network. |
-| Post Restored | A post marked deleted on its network is seen there again. |
 | New Post Awaiting Approval | A post is sent for approval, including again after a rejection. Checked every few minutes. |
 | New Idea | An idea is added. Checked every few minutes. |
 | New Social Account | A social account is connected. Checked every few minutes. |

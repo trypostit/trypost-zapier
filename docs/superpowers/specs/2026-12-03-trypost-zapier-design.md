@@ -65,7 +65,6 @@ One trigger per webhook event, each subscribing a webhook to its one event:
 | Post Failed | `post.failed` |
 | Post Deleted | `post.deleted` |
 | Post Deleted on Network | `post.deleted_on_network` |
-| Post Restored | `post.restored` |
 
 - `performList` returns recent real posts for the test step (`GET /api/posts` with the matching `status` where one exists; otherwise the latest posts), normalized to the same shape as the webhook.
 - Optional input on each: **Channel** (dropdown); posts from other channels are filtered out in `perform`.
