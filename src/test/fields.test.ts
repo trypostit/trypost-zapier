@@ -2,7 +2,7 @@ import type { Bundle, ZObject } from 'zapier-platform-core';
 import { describe, expect, it } from 'vitest';
 
 import { buildMeta, networkFields } from '@/fields.js';
-import { api, appTester, bundleWith, page } from '@/test/helpers.js';
+import { appTester, bundleWith, mockPage } from '@/test/helpers.js';
 import type { PostInput } from '@/types/post.js';
 import type { ApiSocialAccount, Platform } from '@/types/socialAccount.js';
 
@@ -17,19 +17,19 @@ describe('network fields', () => {
     ['tiktok', { key: 'privacy_level', required: true, dynamic: 'tiktok_privacy_list.id.name' }],
     ['youtube', { key: 'title' }],
   ] as const)('asks %s channels for their setting', async (platform, field) => {
-    api().get('/social-accounts').query({ page: '1' }).reply(200, page([account('a1', platform)]));
+    mockPage('/social-accounts', [account('a1', platform)]);
 
     expect(await appTester(networkFields, bundleWith({ social_account_id: 'a1' }))).toEqual([expect.objectContaining(field)]);
   });
 
   it('asks nothing of a network without settings', async () => {
-    api().get('/social-accounts').query({ page: '1' }).reply(200, page([account('a1', 'bluesky')]));
+    mockPage('/social-accounts', [account('a1', 'bluesky')]);
 
     expect(await appTester(networkFields, bundleWith({ social_account_id: 'a1' }))).toEqual([]);
   });
 
   it('asks nothing of a channel that is gone', async () => {
-    api().get('/social-accounts').query({ page: '1' }).reply(200, page([account('a1', 'pinterest')]));
+    mockPage('/social-accounts', [account('a1', 'pinterest')]);
 
     expect(await appTester(networkFields, bundleWith({ social_account_id: 'gone' }))).toEqual([]);
   });
@@ -48,6 +48,14 @@ describe('buildMeta', () => {
       privacy_level: 'SELF_ONLY',
       title: 'Hi',
     });
+  });
+
+  it('lets a network field win over the same key in the JSON', async () => {
+    expect(await metaFor({ meta_json: '{"board_id":"x"}', board_id: 'b1' })).toEqual({ board_id: 'b1' });
+  });
+
+  it('is undefined for an empty JSON object', async () => {
+    expect(await metaFor({ meta_json: '{}' })).toBeUndefined();
   });
 
   it('is undefined when nothing is set', async () => {

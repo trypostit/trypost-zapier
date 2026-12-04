@@ -4,10 +4,11 @@ import type { Bundle } from 'zapier-platform-core';
 import { afterEach, expect } from 'vitest';
 
 import App from '@/index.js';
-import type { JsonObject, Paginated } from '@/types/api.js';
-import type { BundleExtra } from '@/types/test.js';
+import { DEFAULT_API_URL } from '@/request.js';
+import type { JsonObject, Paginated, QueryParams } from '@/types/api.js';
+import type { AppError, AppErrorBody, BundleExtra } from '@/types/test.js';
 
-export const API = 'https://app.trypost.it/api';
+export const API = DEFAULT_API_URL;
 
 export const appTester = zapier.createAppTester(App);
 
@@ -49,7 +50,20 @@ export const rejectionOf = async (promise: Promise<unknown>): Promise<Error> => 
   throw new Error('Expected the promise to reject with an Error.');
 };
 
+export const appErrorOf = async (promise: Promise<unknown>): Promise<AppError> => {
+  const error = await rejectionOf(promise);
+  const body: AppErrorBody = JSON.parse(error.message);
+
+  return { name: error.name, body };
+};
+
 export const api = () => nock(API, { reqheaders: { authorization: 'Bearer test-key', accept: 'application/json' } });
+
+export const mockPage = <T>(path: string, items: T[], query: QueryParams = {}, current = 1, last = 1) =>
+  api()
+    .get(path)
+    .query({ ...query, page: String(current) })
+    .reply(200, page(items, current, last));
 
 nock.disableNetConnect();
 

@@ -1,6 +1,6 @@
 import type { Bundle, InputField, PlainInputField, ZObject } from 'zapier-platform-core';
 
-import { channelField, labelsField, postIdField, present, presentList, toUtc } from '@/fields.js';
+import { channelIds, channelsField, filled, invalidData, labelsField, postIdField, present, presentList } from '@/fields.js';
 import { normalizeAnalytics, normalizePostMetrics } from '@/normalize.js';
 import { request } from '@/request.js';
 import { analyticsSample, postMetricsSample } from '@/samples.js';
@@ -19,12 +19,14 @@ const DEFAULT_RANGE = '30d';
 
 const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}/;
 
+const CALENDAR_DATE_LENGTH = 10;
+
 const customDateFields: PlainInputField[] = [
   { key: 'start', label: 'Start Date', type: 'datetime', required: true },
   { key: 'end', label: 'End Date', type: 'datetime', required: true },
 ];
 
-const customRangeFields = (_z: ZObject, bundle: Bundle<WorkspaceAnalyticsInput>): PlainInputField[] => {
+export const customRangeFields = (_z: ZObject, bundle: Bundle<WorkspaceAnalyticsInput>): PlainInputField[] => {
   if (bundle.inputData.range !== 'custom') {
     return [];
   }
@@ -33,16 +35,20 @@ const customRangeFields = (_z: ZObject, bundle: Bundle<WorkspaceAnalyticsInput>)
 };
 
 const toDate = (z: ZObject, value: string | undefined): string | undefined => {
-  if (value !== undefined && CALENDAR_DATE.test(value)) {
-    return value.slice(0, 10);
+  if (!filled(value)) {
+    return undefined;
   }
 
-  return toUtc(z, value)?.slice(0, 10);
+  if (!CALENDAR_DATE.test(value)) {
+    throw invalidData(z, `"${value}" is not a date TryPost can read. Use a format like 2026-11-30.`);
+  }
+
+  return value.slice(0, CALENDAR_DATE_LENGTH);
 };
 
 const analyticsParams = (z: ZObject, input: WorkspaceAnalyticsInput): AnalyticsParams => {
   const range = present(input.range) ?? DEFAULT_RANGE;
-  const filters = { 'channels[]': presentList(input.channel_ids), 'labels[]': presentList(input.label_ids) };
+  const filters = { 'channels[]': channelIds(z, input.channel_ids), 'labels[]': presentList(input.label_ids) };
 
   if (range !== 'custom') {
     return { range, ...filters };
@@ -86,7 +92,7 @@ export const getWorkspaceAnalytics = {
         altersDynamicFields: true,
       },
       customRangeFields,
-      { ...channelField, key: 'channel_ids', label: 'Channels', list: true, required: false, altersDynamicFields: false, helpText: 'Leave empty for every channel.' },
+      { ...channelsField, key: 'channel_ids', required: false, helpText: 'Leave empty for every channel.' },
       { ...labelsField, helpText: 'Only posts with these labels.' },
     ] satisfies InputField[],
     perform: withInput(async (z: ZObject, bundle: Bundle<WorkspaceAnalyticsInput>): Promise<WorkspaceAnalytics> =>

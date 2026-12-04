@@ -1,13 +1,18 @@
+import type { SNAPSHOT_COUNTS } from '@/normalize.js';
 import type { Blankable, JsonObject } from '@/types/api.js';
 import type { PublishStatus } from '@/types/post.js';
 import type { Platform } from '@/types/socialAccount.js';
 
 export type ApiMetric = { value: number | null };
 
+export type SnapshotCount = (typeof SNAPSHOT_COUNTS)[number];
+
+export type MetricsSnapshot = Partial<Record<SnapshotCount, number | null>>;
+
 export type AvailableMetrics = {
   available: true;
   reason: null;
-  snapshot: Record<string, unknown> | null;
+  snapshot: MetricsSnapshot | null;
   metrics: Record<string, ApiMetric> | ApiMetric[];
 };
 

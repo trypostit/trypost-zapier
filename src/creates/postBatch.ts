@@ -1,12 +1,24 @@
 import type { Bundle, InputField, ZObject } from 'zapier-platform-core';
 
-import { channelField, filledList, labelsField, mediaUrlsField, metaJsonField, scheduleFields, statusField } from '@/fields.js';
+import { buildPostBody, channelsField, filled, filledList, invalidData, labelsField, mediaUrlsField, metaJsonField, scheduleFields, statusField } from '@/fields.js';
 import { normalizePost } from '@/normalize.js';
 import { request } from '@/request.js';
-import { postSample } from '@/samples.js';
-import { buildPostBody } from '@/creates/post.js';
+import { postBatchSample } from '@/samples.js';
 import { withInput } from '@/bundle.js';
 import type { PostBatch, PostBatchInput, PostBatchRequestBody, PostBatchResponse } from '@/types/post.js';
+
+const batchBody = (z: ZObject, input: PostBatchInput): PostBatchRequestBody => {
+  const { social_account_ids: accountIds, ...post } = input;
+  const channels = filledList(accountIds);
+
+  if (!filled(channels)) {
+    throw invalidData(z, 'Pick at least one channel in Channels.');
+  }
+
+  const { meta, social_account_id: _channel, ...shared } = buildPostBody(z, post);
+
+  return { ...shared, destinations: channels.map((id) => ({ social_account_id: id, meta })) };
+};
 
 export const createPostsBatch = {
   key: 'create_posts_batch',
@@ -17,14 +29,7 @@ export const createPostsBatch = {
   },
   operation: {
     inputFields: [
-      {
-        ...channelField,
-        key: 'social_account_ids',
-        label: 'Channels',
-        list: true,
-        altersDynamicFields: false,
-        helpText: 'One post is created on each channel.',
-      },
+      { ...channelsField, helpText: 'One post is created on each channel.' },
       { key: 'content', label: 'Text', type: 'text', helpText: 'The same text goes to every channel.' },
       statusField,
       scheduleFields,
@@ -37,16 +42,11 @@ export const createPostsBatch = {
       },
     ] satisfies InputField[],
     perform: withInput(async (z: ZObject, bundle: Bundle<PostBatchInput>): Promise<PostBatch> => {
-      const { social_account_ids: accountIds, ...input } = bundle.inputData;
-      const { meta, ...shared } = buildPostBody(z, input);
-      const body: PostBatchRequestBody = {
-        ...shared,
-        destinations: filledList(accountIds).map((id) => ({ social_account_id: id, meta })),
-      };
+      const body = batchBody(z, bundle.inputData);
       const posts = (await request<PostBatchResponse>(z, '/posts/batch', { method: 'POST', body })).posts.map(normalizePost);
 
       return { posts, post_ids: posts.map((post) => post.id).join(', ') };
     }),
-    sample: { posts: [postSample], post_ids: postSample.id } satisfies PostBatch,
+    sample: postBatchSample,
   },
 };

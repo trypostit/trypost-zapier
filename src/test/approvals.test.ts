@@ -18,16 +18,14 @@ describe('Approve Post', () => {
     expect(await appTester(perform, bundleWith({ post_id: 'p2' }))).toEqual(normalizePost(restPost));
   });
 
-  it('converts a new time to UTC', async () => {
+  it.each([false, 'false'])('converts a new time to UTC when publish now is %j', async (publishNow) => {
     approve({ scheduled_at: '2026-12-10T15:00:00.000Z' });
 
-    await appTester(perform, bundleWith({ post_id: 'p2', publish_now: false, scheduled_at: '2026-12-10T12:00:00-03:00' }));
+    await appTester(perform, bundleWith({ post_id: 'p2', publish_now: publishNow, scheduled_at: '2026-12-10T12:00:00-03:00' }));
   });
 
-  it('reads "false" from Zapier as off', async () => {
-    approve({ scheduled_at: '2026-12-10T15:00:00.000Z' });
-
-    await appTester(perform, bundleWith({ post_id: 'p2', publish_now: 'false', scheduled_at: '2026-12-10T15:00:00Z' }));
+  it('refuses a new time it cannot read', async () => {
+    await expect(appTester(perform, bundleWith({ post_id: 'p2', scheduled_at: 'after lunch' }))).rejects.toThrow(/after lunch.. is not a date and time/);
   });
 
   it.each([true, 'true', 'True', 'yes', '1'])('publishes now for %s', async (publishNow) => {

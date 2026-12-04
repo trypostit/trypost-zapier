@@ -36,6 +36,16 @@ describe('Update Post', () => {
     await appTester(perform, bundleWith({ post_id: 'p2', status: 'scheduled', schedule_mode: 'date', scheduled_at: '2026-12-10T12:00:00-03:00' }));
   });
 
+  it.each([
+    [{ status: '', schedule_mode: 'queue', queue: 'top', scheduled_at: '2026-12-10T12:00:00Z' }, {}],
+    [{ status: 'publishing' }, { status: 'publishing' }],
+    [{ status: 'draft', schedule_mode: 'date', scheduled_at: '2026-12-10T12:00:00Z' }, { status: 'draft' }],
+  ] as const)('sends no time or queue unless it schedules (%j)', async (input, body) => {
+    api().put('/posts/p2', body satisfies PostRequestBody).reply(200, restPost);
+
+    await appTester(perform, bundleWith({ post_id: 'p2', ...input }));
+  });
+
   it('moves into the queue with its network settings', async () => {
     api()
       .put('/posts/p2', { status: 'scheduled', queue: 'next', meta: { link: 'https://x.com' } } satisfies PostRequestBody)
@@ -84,6 +94,16 @@ describe('Attach Media to Post', () => {
 
   it('refuses an empty list', async () => {
     await expect(appTester(perform, bundleWith({ post_id: 'p2', media_urls: [''] }))).rejects.toThrow(/at least one media URL/);
+  });
+
+  it('accepts exactly 10', async () => {
+    const urls = Array.from({ length: 10 }, (_, index) => `https://cdn.example.com/${index}.png`);
+
+    api()
+      .post('/posts/p2/media/from-url', { urls: urls.map((url) => ({ url })) } satisfies AttachMediaRequestBody)
+      .reply(200, attachReply(10, []));
+
+    await appTester(perform, bundleWith({ post_id: 'p2', media_urls: urls }));
   });
 
   it('refuses more than 10', async () => {

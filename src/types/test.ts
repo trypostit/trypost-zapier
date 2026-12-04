@@ -15,3 +15,7 @@ export type OperationDefinition = {
 };
 
 export type BodyMatcher = nock.DataMatcherMap;
+
+export type AppErrorBody = { message: string; code: string; status: number };
+
+export type AppError = { name: string; body: AppErrorBody };

@@ -1,15 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import authentication from '@/authentication.js';
-import { api, appTester, bundleWith, rejectionOf } from '@/test/helpers.js';
+import { api, appErrorOf, appTester, bundleWith, rejectionOf } from '@/test/helpers.js';
 
 const callApi = () => appTester(authentication.test, bundleWith({}));
 
-const errorOf = async (): Promise<{ name: string; body: { message: string; code: string; status: number } }> => {
-  const error = await rejectionOf(callApi());
-
-  return { name: error.name, body: JSON.parse(error.message) };
-};
+const errorOf = () => appErrorOf(callApi());
 
 describe('error handling', () => {
   it('sends the API key and asks for JSON', async () => {
@@ -53,13 +49,27 @@ describe('error handling', () => {
     });
   });
 
+  it('422 without field errors shows the message alone', async () => {
+    api().get('/workspace').reply(422, { message: 'This post is no longer waiting for approval.' });
+
+    expect((await errorOf()).body).toEqual({ message: 'This post is no longer waiting for approval.', code: 'ValidationError', status: 422 });
+  });
+
+  it.each([{}, '<html>Unprocessable</html>'])('422 without a message names the status (%j)', async (body) => {
+    api().get('/workspace').reply(422, body);
+
+    expect((await errorOf()).body).toEqual({ message: 'TryPost answered with status 422.', code: 'ValidationError', status: 422 });
+  });
+
   it('429 waits as long as Retry-After says', async () => {
     api().get('/workspace').reply(429, { message: 'Too Many Attempts.' }, { 'Retry-After': '17' });
 
     const error = await rejectionOf(callApi());
 
     expect(error.name).toBe('ThrottledError');
-    expect(JSON.parse(error.message)).toMatchObject({ delay: 17 });
+    const throttle: { delay: number } = JSON.parse(error.message);
+
+    expect(throttle.delay).toBe(17);
   });
 
   it('a 404 uses the body message', async () => {

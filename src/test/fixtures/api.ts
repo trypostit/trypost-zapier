@@ -4,6 +4,10 @@ import type { ApiPostNote } from '@/types/note.js';
 import type { ApiPost } from '@/types/post.js';
 import type { ApiSocialAccount } from '@/types/socialAccount.js';
 
+export const CHANNEL_ID = '9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f';
+
+export const OTHER_CHANNEL_ID = '9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e60';
+
 export const restLabel: ApiLabel = { id: 'l1', name: 'Launch', color: '#FF0000', created_at: '2026-12-01 10:00:00', updated_at: '2026-12-01 10:00:00' };
 
 export const restAccount: ApiSocialAccount = {

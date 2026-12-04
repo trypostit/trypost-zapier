@@ -1,8 +1,8 @@
 import type { Bundle, InputField, ZObject } from 'zapier-platform-core';
 
-import { channelFilterField, filled, present } from '@/fields.js';
+import { channelFilterField, channelId, filled, found, present } from '@/fields.js';
 import { normalizeAccount, normalizeIdea, normalizeLabel, normalizePost } from '@/normalize.js';
-import { fetchAllPages, fetchPage } from '@/request.js';
+import { fetchAllPages, fetchList, fetchPage } from '@/request.js';
 import { accountSample, ideaSample, labelSample, postSample } from '@/samples.js';
 import { withInput } from '@/bundle.js';
 import type { ApiIdea, FindIdeaInput, Idea } from '@/types/idea.js';
@@ -14,14 +14,12 @@ const FIND_IDEA_MAX_PAGES = 5;
 
 const comparable = (value: string | null | undefined): string => (value ?? '').trim().toLowerCase();
 
-const sameText = (left: string | null, right: string): boolean => comparable(left) === comparable(right);
-
 const withoutAt = (value: string): string => value.trim().replace(/^@/, '');
 
-const postListParams = (input: FindPostInput): PostListParams => ({
+const postListParams = (z: ZObject, input: FindPostInput): PostListParams => ({
   search: present(input.search),
   status: present(input.status),
-  'channels[]': present(input.social_account_id),
+  'channels[]': channelId(z, input.social_account_id),
 });
 
 export const findPost = {
@@ -48,15 +46,15 @@ export const findPost = {
       { ...channelFilterField, helpText: 'Only posts on this channel.' },
     ] satisfies InputField[],
     perform: withInput(async (z: ZObject, bundle: Bundle<FindPostInput>): Promise<Post[]> => {
-      const params = postListParams(bundle.inputData);
+      const params = postListParams(z, bundle.inputData);
 
       if (!Object.values(params).some(filled)) {
         return [];
       }
 
-      const [first] = (await fetchPage<ApiPost>(z, '/posts', params)).data;
+      const [first] = await fetchList<ApiPost>(z, '/posts', params);
 
-      return filled(first) ? [normalizePost(first)] : [];
+      return found(first, normalizePost);
     }),
     sample: postSample,
   },
@@ -110,11 +108,12 @@ export const findSocialAccount = {
         return [];
       }
 
+      const isWanted = (value: string | null): boolean => comparable(value) === wanted;
       const match = (await fetchAllPages<ApiSocialAccount>(z, '/social-accounts')).find(
-        (account) => sameText(account.display_name, wanted) || sameText(account.username, wanted),
+        (account) => isWanted(account.display_name) || isWanted(account.username),
       );
 
-      return filled(match) ? [normalizeAccount(match)] : [];
+      return found(match, normalizeAccount);
     }),
     sample: accountSample,
   },
@@ -133,9 +132,9 @@ export const findLabel = {
         return [];
       }
 
-      const match = (await fetchAllPages<ApiLabel>(z, '/labels')).find((label) => sameText(label.name, wanted));
+      const match = (await fetchAllPages<ApiLabel>(z, '/labels')).find((label) => comparable(label.name) === wanted);
 
-      return filled(match) ? [normalizeLabel(match)] : [];
+      return found(match, normalizeLabel);
     }),
     sample: labelSample,
   },

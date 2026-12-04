@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { createIdea, createLabel, deleteIdea, moveIdea, updateIdea } from '@/creates/ideas.js';
+import { createIdea, deleteIdea, moveIdea, updateIdea } from '@/creates/ideas.js';
+import { createLabel } from '@/creates/labels.js';
 import { normalizeIdea, normalizeLabel } from '@/normalize.js';
 import { restIdea, restLabel } from '@/test/fixtures/api.js';
 import { api, appTester, bundleWith } from '@/test/helpers.js';
@@ -34,6 +35,17 @@ describe('ideas', () => {
     expect(await appTester(moveIdea.operation.perform, bundleWith({ idea_id: 'i1', idea_stage_id: 's2' }))).toEqual(
       normalizeIdea({ ...restIdea, idea_stage_id: 's2' }),
     );
+  });
+
+  it.each(['', undefined])('move refuses an empty stage instead of unassigning the idea (%j)', async (stage) => {
+    await expect(appTester(moveIdea.operation.perform, bundleWith({ idea_id: 'i1', idea_stage_id: stage }))).rejects.toThrow(/Pick the stage/);
+  });
+
+  it('says an empty stage is Unassigned on create and unchanged on update', () => {
+    const stageHelp = (fields: readonly { key: string; helpText?: string }[]) => fields.find((field) => field.key === 'idea_stage_id')?.helpText;
+
+    expect(stageHelp(createIdea.operation.inputFields)).toBe('Leave empty for Unassigned.');
+    expect(stageHelp(updateIdea.operation.inputFields)).toBe('Leave empty to keep the current stage.');
   });
 
   it('delete returns the id', async () => {

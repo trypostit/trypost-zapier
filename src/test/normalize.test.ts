@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { htmlToText, normalizeAccount, normalizeIdea, normalizeLabel, normalizePost, toIso } from '@/normalize.js';
-import { restAccount, restIdea, restLabel, restPost, webhookPost } from '@/test/fixtures/api.js';
+import { htmlToText, normalizeAccount, normalizeIdea, normalizeLabel, normalizeNote, normalizePost, toIso } from '@/normalize.js';
+import { restAccount, restIdea, restLabel, restNote, restPost, webhookPost } from '@/test/fixtures/api.js';
 
 describe('normalizePost', () => {
   it('normalizes a webhook post', () => {
@@ -77,6 +77,24 @@ describe('htmlToText', () => {
     );
   });
 
+  it('keeps brackets the person typed and drops only real tags', () => {
+    expect(htmlToText('I <3 TryPost -> try it')).toBe('I <3 TryPost -> try it');
+    expect(htmlToText('Win if 5 < 10 > 3')).toBe('Win if 5 < 10 > 3');
+    expect(htmlToText('<strong>Bold</strong> move')).toBe('Bold move');
+  });
+
+  it('puts list items, headings and quotes on their own lines', () => {
+    expect(htmlToText('<h2>Plan</h2><ul><li>One</li><li>Two</li></ul><blockquote>Done</blockquote>')).toBe('Plan\n- One\n- Two\nDone');
+  });
+
+  it('keeps at most one blank line', () => {
+    expect(htmlToText('<p>One</p><p></p><p></p><p>Two</p>')).toBe('One\n\nTwo');
+  });
+
+  it.each(['&#1114112;', '&#xFFFFFFFF;'])('keeps %s as text instead of failing', (entity) => {
+    expect(htmlToText(`a ${entity} b`)).toBe(`a ${entity} b`);
+  });
+
   it('is empty without HTML', () => {
     expect(htmlToText(null)).toBe('');
   });
@@ -86,6 +104,10 @@ describe('toIso', () => {
   it('reads both date formats TryPost sends as UTC', () => {
     expect(toIso('2026-12-03 10:00:00')).toBe('2026-12-03T10:00:00.000Z');
     expect(toIso('2026-12-03T07:00:00-03:00')).toBe('2026-12-03T10:00:00.000Z');
+  });
+
+  it('is null for a date it cannot read', () => {
+    expect(toIso('not a date')).toBeNull();
   });
 
   it('keeps null', () => {
@@ -128,6 +150,10 @@ describe('other normalizers', () => {
       has_posting_schedule: null,
       timezone: null,
     });
+  });
+
+  it('normalizes a note whose author is gone', () => {
+    expect(normalizeNote({ ...restNote, author: null })).toMatchObject({ author_name: null });
   });
 
   it('normalizes a label', () => {

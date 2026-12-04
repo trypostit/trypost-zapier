@@ -34,6 +34,6 @@ export type UpdateIdeaInput = IdeaInput & IdeaIdInput;
 
 export type MoveIdeaInput = IdeaIdInput & { idea_stage_id: string };
 
-export type IdeaRequestBody = IdeaInput;
+export type IdeaRequestBody = { title?: string; body?: string; idea_stage_id?: string; label_ids?: readonly string[] };
 
 export type FindIdeaInput = { title: string };

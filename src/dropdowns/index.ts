@@ -1,10 +1,19 @@
 import type { Bundle, ZObject } from 'zapier-platform-core';
 
+import { withInput } from '@/bundle.js';
 import { filled, findAccount } from '@/fields.js';
 import { htmlToText } from '@/normalize.js';
-import { fetchAllPages, fetchPage, request } from '@/request.js';
-import { makeDropdown } from '@/dropdowns/makeDropdown.js';
-import type { ContentTypesResponse, DiscordChannelsResponse, DropdownOption, PinterestBoardsResponse, TikTokCreatorInfo } from '@/types/dropdown.js';
+import { fetchAllPages, fetchList, request } from '@/request.js';
+import { dropdownSample } from '@/samples.js';
+import type { ErrorBody } from '@/types/api.js';
+import type {
+  ContentTypesResponse,
+  DiscordChannelsResponse,
+  DropdownOption,
+  DropdownOptions,
+  PinterestBoardsResponse,
+  TikTokCreatorInfo,
+} from '@/types/dropdown.js';
 import type { ApiIdea, ApiIdeaStage } from '@/types/idea.js';
 import type { ApiLabel } from '@/types/label.js';
 import type { ApiPost } from '@/types/post.js';
@@ -12,7 +21,9 @@ import type { ApiSocialAccount, ChannelInput, Platform } from '@/types/socialAcc
 
 const PREVIEW_LENGTH = 40;
 
-export const NETWORK_NAMES: Record<Platform, string> = {
+const CHANNEL_LOGIN_EXPIRED = 'The Pinterest login of this channel expired. Reconnect the channel in TryPost, then try again.';
+
+const NETWORK_NAMES: Record<Platform, string> = {
   linkedin: 'LinkedIn',
   'linkedin-page': 'LinkedIn Page',
   x: 'X',
@@ -54,20 +65,40 @@ const channelName = (account: ApiSocialAccount): string => {
   return `${name} (@${account.username})`;
 };
 
-const accountPath = (bundle: Bundle<ChannelInput>, suffix: string): string => `/social-accounts/${bundle.inputData.social_account_id}/${suffix}`;
+const nextPage = <T>(z: ZObject, bundle: Bundle, path: string): Promise<T[]> => fetchList<T>(z, path, { page: (bundle.meta?.page ?? 0) + 1 });
 
-const nextPage = <T>(z: ZObject, bundle: Bundle, path: string): Promise<T[]> =>
-  fetchPage<T>(z, path, { page: (bundle.meta?.page ?? 0) + 1 }).then((body) => body.data);
+const makeDropdown = (
+  key: string,
+  noun: string,
+  perform: (z: ZObject, bundle: Bundle<ChannelInput>) => Promise<DropdownOption[]>,
+  { canPaginate = false }: DropdownOptions = {},
+) => ({
+  key,
+  noun,
+  display: { label: `List ${noun}s`, description: `Lists ${noun}s for dropdowns.`, hidden: true },
+  operation: { perform: withInput(perform), canPaginate, sample: dropdownSample(noun) },
+});
 
-const withChannel =
-  (perform: (z: ZObject, bundle: Bundle<ChannelInput>) => Promise<DropdownOption[]>) =>
-  async (z: ZObject, bundle: Bundle<ChannelInput>): Promise<DropdownOption[]> => {
-    if (!filled(bundle.inputData.social_account_id)) {
+const channelDropdown = (key: string, noun: string, read: (z: ZObject, accountPath: string) => Promise<DropdownOption[]>) =>
+  makeDropdown(key, noun, async (z, bundle) => {
+    const accountId = bundle.inputData.social_account_id;
+
+    if (!filled(accountId)) {
       return [];
     }
 
-    return perform(z, bundle);
-  };
+    return read(z, `/social-accounts/${accountId}`);
+  });
+
+const readPinterestBoards = async (z: ZObject, accountPath: string): Promise<DropdownOption[]> => {
+  const body = await request<PinterestBoardsResponse | ErrorBody>(z, `${accountPath}/boards`, { allowStatuses: [401] });
+
+  if (!('boards' in body)) {
+    throw new z.errors.Error(CHANNEL_LOGIN_EXPIRED, 'ChannelLoginExpired', 401);
+  }
+
+  return body.boards;
+};
 
 export const channelList = makeDropdown('channel_list', 'Channel', async (z) =>
   (await fetchAllPages<ApiSocialAccount>(z, '/social-accounts')).map((account) => ({ id: account.id, name: channelName(account) })),
@@ -94,27 +125,19 @@ export const contentTypeList = makeDropdown('content_type_list', 'Post Type', as
   return (network?.content_types ?? []).map((type) => ({ id: type.value, name: type.label }));
 });
 
-export const pinterestBoardList = makeDropdown(
-  'pinterest_board_list',
-  'Pinterest Board',
-  withChannel(async (z, bundle) => (await request<PinterestBoardsResponse>(z, accountPath(bundle, 'boards'))).boards),
-);
+export const pinterestBoardList = channelDropdown('pinterest_board_list', 'Pinterest Board', readPinterestBoards);
 
-export const discordChannelList = makeDropdown(
+export const discordChannelList = channelDropdown(
   'discord_channel_list',
   'Discord Channel',
-  withChannel(async (z, bundle) => (await request<DiscordChannelsResponse>(z, accountPath(bundle, 'channels'))).channels),
+  async (z, accountPath) => (await request<DiscordChannelsResponse>(z, `${accountPath}/channels`)).channels,
 );
 
-export const tiktokPrivacyList = makeDropdown(
-  'tiktok_privacy_list',
-  'TikTok Privacy Level',
-  withChannel(async (z, bundle) =>
-    (await request<TikTokCreatorInfo>(z, accountPath(bundle, 'tiktok-creator-info'))).privacy_level_options.map((option) => ({
-      id: option,
-      name: humanize(option),
-    })),
-  ),
+export const tiktokPrivacyList = channelDropdown('tiktok_privacy_list', 'TikTok Privacy Level', async (z, accountPath) =>
+  (await request<TikTokCreatorInfo>(z, `${accountPath}/tiktok-creator-info`)).privacy_level_options.map((option) => ({
+    id: option,
+    name: humanize(option),
+  })),
 );
 
 export const postList = makeDropdown(

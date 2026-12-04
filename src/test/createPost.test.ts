@@ -4,7 +4,7 @@ import { createPost } from '@/creates/post.js';
 import { scheduleFields } from '@/fields.js';
 import { normalizePost } from '@/normalize.js';
 import { restPost } from '@/test/fixtures/api.js';
-import { api, appTester, bundleWith, rejectionOf } from '@/test/helpers.js';
+import { api, appErrorOf, appTester, bundleWith } from '@/test/helpers.js';
 import type { PostInput, PostRequestBody } from '@/types/post.js';
 import type { BodyMatcher } from '@/types/test.js';
 
@@ -58,13 +58,16 @@ describe('Create Post', () => {
     await appTester(perform, bundleWith({ social_account_id: 'a2', status: 'draft', schedule_mode: 'queue', queue: 'next', scheduled_at: '2026-12-10T12:00:00Z' }));
   });
 
-  it('refuses a time it cannot read', async () => {
-    const error = await rejectionOf(
-      appTester(perform, bundleWith({ social_account_id: 'a2', status: 'scheduled', scheduled_at: 'next tuesday-ish' })),
-    );
+  it('leaves an empty time out, so TryPost names the missing field', async () => {
+    expectBody({ social_account_id: 'a2', status: 'scheduled' } satisfies PostRequestBody);
 
-    expect(error.name).toBe('AppError');
-    expect(JSON.parse(error.message)).toMatchObject({ code: 'InvalidData', message: expect.stringContaining('"next tuesday-ish" is not a date and time') });
+    await appTester(perform, bundleWith({ social_account_id: 'a2', status: 'scheduled', schedule_mode: 'date', scheduled_at: '' }));
+  });
+
+  it('refuses a time it cannot read', async () => {
+    const error = await appErrorOf(appTester(perform, bundleWith({ social_account_id: 'a2', status: 'scheduled', scheduled_at: 'next tuesday-ish' })));
+
+    expect(error).toMatchObject({ name: 'AppError', body: { code: 'InvalidData', message: expect.stringContaining('"next tuesday-ish" is not a date and time') } });
   });
 
   it('sends media URLs, labels and network settings', async () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { channelList, contentTypeList, discordChannelList, ideaList, ideaStageList, labelList, pinterestBoardList, postList, tiktokPrivacyList } from '@/dropdowns/index.js';
 import { restAccount, restIdea, restLabel, restPost } from '@/test/fixtures/api.js';
-import { api, appTester, bundleWith, page } from '@/test/helpers.js';
+import { api, appErrorOf, appTester, bundleWith, mockPage, page } from '@/test/helpers.js';
 import type { ContentTypesResponse, DiscordChannelsResponse, PinterestBoardsResponse, TikTokCreatorInfo } from '@/types/dropdown.js';
 import type { ApiIdeaStage } from '@/types/idea.js';
 import type { ApiSocialAccount } from '@/types/socialAccount.js';
@@ -19,8 +19,8 @@ const contentTypes: ContentTypesResponse = {
 
 describe('channel and label dropdowns', () => {
   it('channel_list reads every page and names each channel', async () => {
-    api().get('/social-accounts').query({ page: '1' }).reply(200, page([pinterest], 1, 2));
-    api().get('/social-accounts').query({ page: '2' }).reply(200, page([restAccount, telegram], 2, 2));
+    mockPage('/social-accounts', [pinterest], {}, 1, 2);
+    mockPage('/social-accounts', [restAccount, telegram], {}, 2, 2);
 
     expect(await appTester(channelList.operation.perform, bundleWith({}))).toEqual([
       { id: 'a1', name: 'Pinterest · Acme Pins (@acmepins)' },
@@ -30,7 +30,7 @@ describe('channel and label dropdowns', () => {
   });
 
   it('label_list reads every page', async () => {
-    api().get('/labels').query({ page: '1' }).reply(200, page([restLabel]));
+    mockPage('/labels', [restLabel]);
 
     expect(await appTester(labelList.operation.perform, bundleWith({}))).toEqual([{ id: 'l1', name: 'Launch' }]);
   });
@@ -46,14 +46,14 @@ describe('channel and label dropdowns', () => {
 
 describe('Post Type dropdown', () => {
   it("lists the chosen channel's post types", async () => {
-    api().get('/social-accounts').query({ page: '1' }).reply(200, page([pinterest]));
+    mockPage('/social-accounts', [pinterest]);
     api().get('/content-types').reply(200, contentTypes);
 
     expect(await appTester(contentTypeList.operation.perform, bundleWith({ social_account_id: 'a1' }))).toEqual([{ id: 'pinterest_pin', name: 'Pin' }]);
   });
 
   it('is empty for a network without post types', async () => {
-    api().get('/social-accounts').query({ page: '1' }).reply(200, page([telegram]));
+    mockPage('/social-accounts', [telegram]);
     api().get('/content-types').reply(200, contentTypes);
 
     expect(await appTester(contentTypeList.operation.perform, bundleWith({ social_account_id: 'a3' }))).toEqual([]);
@@ -61,6 +61,12 @@ describe('Post Type dropdown', () => {
 
   it('is empty before a channel is chosen', async () => {
     expect(await appTester(contentTypeList.operation.perform, bundleWith({}))).toEqual([]);
+  });
+
+  it('is empty for a channel that is gone, without reading the post types', async () => {
+    mockPage('/social-accounts', [pinterest]);
+
+    expect(await appTester(contentTypeList.operation.perform, bundleWith({ social_account_id: 'gone' }))).toEqual([]);
   });
 });
 
@@ -71,6 +77,17 @@ describe('network setting dropdowns', () => {
       .reply(200, { boards: [{ id: 'b1', name: 'Product updates' }] } satisfies PinterestBoardsResponse);
 
     expect(await appTester(pinterestBoardList.operation.perform, bundleWith({ social_account_id: 'a1' }))).toEqual([{ id: 'b1', name: 'Product updates' }]);
+  });
+
+  it('pinterest_board_list asks to reconnect the channel, not the API key, when its Pinterest login expired', async () => {
+    api().get('/social-accounts/a1/boards').reply(401, { message: 'Access token has expired or been revoked' });
+
+    const error = await appErrorOf(appTester(pinterestBoardList.operation.perform, bundleWith({ social_account_id: 'a1' })));
+
+    expect(error).toEqual({
+      name: 'AppError',
+      body: { message: expect.stringContaining('Reconnect the channel in TryPost'), code: 'ChannelLoginExpired', status: 401 },
+    });
   });
 
   it('discord_channel_list lists the channels of the chosen account', async () => {

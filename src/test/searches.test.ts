@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { normalizeAccount, normalizeIdea, normalizeLabel, normalizePost } from '@/normalize.js';
 import { findIdea, findLabel, findPost, findSocialAccount } from '@/searches/index.js';
-import { restAccount, restIdea, restLabel, restPost } from '@/test/fixtures/api.js';
-import { App, api, appTester, bundleWith, page } from '@/test/helpers.js';
+import { CHANNEL_ID, restAccount, restIdea, restLabel, restPost } from '@/test/fixtures/api.js';
+import { App, api, appTester, bundleWith, mockPage, page } from '@/test/helpers.js';
 
 const otherIdea = { ...restIdea, id: 'i2', title: 'Other' };
 
@@ -13,10 +13,20 @@ describe('Find Post', () => {
   it('sends the filters and returns the first post', async () => {
     api()
       .get('/posts')
-      .query({ search: 'launch', status: 'scheduled', 'channels[]': 'a2' })
+      .query({ search: 'launch', status: 'scheduled', 'channels[]': CHANNEL_ID })
       .reply(200, page([restPost, { ...restPost, id: 'p3' }]));
 
-    expect(await appTester(perform, bundleWith({ search: 'launch', status: 'scheduled', social_account_id: 'a2' }))).toEqual([normalizePost(restPost)]);
+    expect(await appTester(perform, bundleWith({ search: 'launch', status: 'scheduled', social_account_id: CHANNEL_ID }))).toEqual([normalizePost(restPost)]);
+  });
+
+  it('finds by status alone', async () => {
+    api().get('/posts').query({ status: 'failed' }).reply(200, page([restPost]));
+
+    expect(await appTester(perform, bundleWith({ status: 'failed' }))).toEqual([normalizePost(restPost)]);
+  });
+
+  it('refuses a channel that is not a TryPost channel ID, so it never finds a post on another channel', async () => {
+    await expect(appTester(perform, bundleWith({ status: 'failed', social_account_id: 'LinkedIn' }))).rejects.toThrow(/LinkedIn.. is not a TryPost channel ID/);
   });
 
   it('sends only the filled filters', async () => {
@@ -34,14 +44,20 @@ describe('Find Idea', () => {
   const { perform } = findIdea.operation;
 
   it('matches part of the title ignoring case, on a later page', async () => {
-    api().get('/ideas').query({ page: '1' }).reply(200, page([otherIdea], 1, 2));
-    api().get('/ideas').query({ page: '2' }).reply(200, page([restIdea], 2, 2));
+    mockPage('/ideas', [otherIdea], {}, 1, 2);
+    mockPage('/ideas', [restIdea], {}, 2, 2);
 
     expect(await appTester(perform, bundleWith({ title: 'HOLIDAY' }))).toEqual([normalizeIdea(restIdea)]);
   });
 
+  it('skips ideas without a title on the way to a match', async () => {
+    mockPage('/ideas', [{ ...otherIdea, title: null }, restIdea]);
+
+    expect(await appTester(perform, bundleWith({ title: 'holiday' }))).toEqual([normalizeIdea(restIdea)]);
+  });
+
   it('stops at the last page', async () => {
-    api().get('/ideas').query({ page: '1' }).reply(200, page([otherIdea], 1, 1));
+    mockPage('/ideas', [otherIdea], {}, 1, 1);
 
     expect(await appTester(perform, bundleWith({ title: 'Holiday' }))).toEqual([]);
   });
@@ -62,7 +78,7 @@ describe('Find Idea', () => {
 describe('Find Social Account', () => {
   const { perform } = findSocialAccount.operation;
   const unnamed = { ...restAccount, id: 'a1', display_name: 'Acme Pins', username: null };
-  const accounts = () => api().get('/social-accounts').query({ page: '1' }).reply(200, page([unnamed, restAccount]));
+  const accounts = () => mockPage('/social-accounts', [unnamed, restAccount]);
 
   it('matches @username ignoring case', async () => {
     accounts();
@@ -91,13 +107,13 @@ describe('Find Label', () => {
   const { perform } = findLabel.operation;
 
   it('matches ignoring case', async () => {
-    api().get('/labels').query({ page: '1' }).reply(200, page([restLabel]));
+    mockPage('/labels', [restLabel]);
 
     expect(await appTester(perform, bundleWith({ name: 'launch' }))).toEqual([normalizeLabel(restLabel)]);
   });
 
   it('finds nothing when missing', async () => {
-    api().get('/labels').query({ page: '1' }).reply(200, page([restLabel]));
+    mockPage('/labels', [restLabel]);
 
     expect(await appTester(perform, bundleWith({ name: 'Blog' }))).toEqual([]);
   });

@@ -2,9 +2,9 @@ import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import { normalizePost } from '@/normalize.js';
-import { restPost, webhookPost } from '@/test/fixtures/api.js';
+import { CHANNEL_ID, restPost, webhookPost } from '@/test/fixtures/api.js';
 import { api, appTester, bundleWith, page } from '@/test/helpers.js';
-import { hookTriggers, postDeleted, postHookTriggers, postPublished } from '@/triggers/hooks.js';
+import { hookTriggers, postDeleted, postFailed, postHookTriggers, postPublished, postScheduled } from '@/triggers/hooks.js';
 import type { JsonObject } from '@/types/api.js';
 import type { ApiWebhook, WebhookDelivery, WebhookEvent, WebhookRequestBody } from '@/types/webhook.js';
 import type { Workspace } from '@/types/workspace.js';
@@ -23,16 +23,11 @@ const delivery = (content: string, signature: string | null, inputData: JsonObje
 
 const webhook = (event: WebhookEvent): ApiWebhook => ({ id: 'wh1', endpoint: 'https://hooks.zapier.com/abc', events: [event], status: 'active', signing_secret: SECRET });
 
-const EVENTS: Record<string, WebhookEvent> = {
-  post_created: 'post.created',
-  post_scheduled: 'post.scheduled',
-  post_unscheduled: 'post.unscheduled',
-  post_published: 'post.published',
-  post_failed: 'post.failed',
-  post_deleted: 'post.deleted',
-  post_deleted_on_network: 'post.deleted_on_network',
-  post_restored: 'post.restored',
-};
+const POST_EVENTS: WebhookEvent[] = ['post.created', 'post.scheduled', 'post.unscheduled', 'post.published', 'post.failed', 'post.deleted_on_network', 'post.restored'];
+
+const HOOK_EVENTS: WebhookEvent[] = [...POST_EVENTS, 'post.deleted'];
+
+const triggerKey = (event: WebhookEvent): string => event.replace('.', '_');
 
 const published = postPublished.operation;
 
@@ -41,12 +36,16 @@ const publishedContent = deliveryOf('post.published', webhookPost);
 describe('every instant trigger', () => {
   it('has one trigger per post event', () => {
     expect(Object.fromEntries(hookTriggers.map((trigger) => [trigger.key, trigger.operation.type]))).toEqual(
-      Object.fromEntries(Object.keys(EVENTS).map((key) => [key, 'hook'])),
+      Object.fromEntries(HOOK_EVENTS.map((event) => [triggerKey(event), 'hook'])),
     );
   });
 
-  it.each(postHookTriggers.map((trigger) => [trigger.key, trigger] as const))('%s subscribes to its own event and accepts only it', async (key, trigger) => {
-    const event = EVENTS[key] as WebhookEvent;
+  it.each(POST_EVENTS)('the %s trigger subscribes to its own event and accepts only it', async (event) => {
+    const trigger = postHookTriggers.find((candidate) => candidate.key === triggerKey(event));
+
+    if (trigger === undefined) {
+      throw new Error(`No trigger for ${event}.`);
+    }
     const other: WebhookEvent = event === 'post.failed' ? 'post.created' : 'post.failed';
 
     api()
@@ -67,13 +66,19 @@ describe('unsubscribe', () => {
   it('deletes the webhook', async () => {
     api().delete('/webhooks/wh1').reply(204);
 
-    expect(await appTester(published.performUnsubscribe, bundleWith({}, { subscribeData: { id: 'wh1' } }))).toEqual({ id: 'wh1', status: 204 });
+    expect(await appTester(published.performUnsubscribe, bundleWith({}, { subscribeData: { id: 'wh1' } }))).toEqual({ id: 'wh1' });
   });
 
   it('treats a webhook already gone as done', async () => {
     api().delete('/webhooks/wh1').reply(404, { message: 'Not found.' });
 
-    expect(await appTester(published.performUnsubscribe, bundleWith({}, { subscribeData: { id: 'wh1' } }))).toEqual({ id: 'wh1', status: 404 });
+    expect(await appTester(published.performUnsubscribe, bundleWith({}, { subscribeData: { id: 'wh1' } }))).toEqual({ id: 'wh1' });
+  });
+
+  it('asks to reconnect when TryPost refuses the API key', async () => {
+    api().delete('/webhooks/wh1').reply(401, { message: 'Unauthenticated.' });
+
+    await expect(appTester(published.performUnsubscribe, bundleWith({}, { subscribeData: { id: 'wh1' } }))).rejects.toThrow(/refused the API key/);
   });
 
   it('reports any other failure', async () => {
@@ -137,10 +142,23 @@ describe('the test pull', () => {
   });
 
   it('keeps to the channel chosen', async () => {
-    api().get('/posts').query({ status: 'published', 'channels[]': 'a2' }).reply(200, page([restPost]));
+    api().get('/posts').query({ status: 'published', 'channels[]': CHANNEL_ID }).reply(200, page([restPost]));
 
-    expect(await appTester(published.performList, bundleWith({ social_account_id: 'a2' }))).toEqual([normalizePost(restPost)]);
+    expect(await appTester(published.performList, bundleWith({ social_account_id: CHANNEL_ID }))).toEqual([normalizePost(restPost)]);
   });
+
+  it('refuses a channel that is not a TryPost channel ID', async () => {
+    await expect(appTester(published.performList, bundleWith({ social_account_id: '@acme' }))).rejects.toThrow(/@acme.. is not a TryPost channel ID/);
+  });
+
+  it.each(postHookTriggers.filter((trigger) => trigger !== postScheduled && trigger !== postPublished && trigger !== postFailed))(
+    '$key pulls the latest posts of every status',
+    async (trigger) => {
+      api().get('/posts').reply(200, page([restPost]));
+
+      expect(await appTester(trigger.operation.performList, bundleWith({ social_account_id: '' }))).toEqual([normalizePost(restPost)]);
+    },
+  );
 });
 
 describe('Post Deleted', () => {

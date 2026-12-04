@@ -2,10 +2,9 @@ import type { Bundle, HttpResponse, ZObject } from 'zapier-platform-core';
 
 import type { ErrorBody, TryPostRequest } from '@/types/api.js';
 
-const STATUS_MESSAGES: Record<number, string> = {
-  401: 'TryPost refused the API key. Create a new one in TryPost → Settings → Integrations → API and reconnect.',
-  402: 'This TryPost workspace has no active subscription. Subscribe in TryPost, then try again.',
-};
+const REFUSED_KEY_MESSAGE = 'TryPost refused the API key. Create a new one in TryPost → Settings → Integrations → API and reconnect.';
+
+const NO_SUBSCRIPTION_MESSAGE = 'This TryPost workspace has no active subscription. Subscribe in TryPost, then try again.';
 
 export const addAuthHeaders = (request: TryPostRequest, _z: ZObject, bundle: Bundle): TryPostRequest => {
   request.headers = {
@@ -25,10 +24,13 @@ const bodyOf = (response: HttpResponse): ErrorBody => {
   }
 };
 
+const statusMessage = (status: number): string => `TryPost answered with status ${status}.`;
+
 const validationMessage = (body: ErrorBody): string => {
   const fields = Object.entries(body.errors ?? {}).map(([field, messages]) => `${field}: ${messages.join(' ')}`);
+  const lines = [body.message, ...fields].filter(Boolean);
 
-  return [body.message, ...fields].filter(Boolean).join('\n');
+  return lines.length > 0 ? lines.join('\n') : statusMessage(422);
 };
 
 export const handleErrors = (response: HttpResponse, z: ZObject): HttpResponse => {
@@ -39,7 +41,11 @@ export const handleErrors = (response: HttpResponse, z: ZObject): HttpResponse =
   }
 
   if (response.status === 401) {
-    throw new z.errors.ExpiredAuthError(STATUS_MESSAGES[401]);
+    throw new z.errors.ExpiredAuthError(REFUSED_KEY_MESSAGE);
+  }
+
+  if (response.status === 402) {
+    throw new z.errors.Error(NO_SUBSCRIPTION_MESSAGE, 'TryPostError', 402);
   }
 
   const body = bodyOf(response);
@@ -48,7 +54,5 @@ export const handleErrors = (response: HttpResponse, z: ZObject): HttpResponse =
     throw new z.errors.Error(validationMessage(body), 'ValidationError', 422);
   }
 
-  const message = STATUS_MESSAGES[response.status] ?? body.message ?? `TryPost answered with status ${response.status}.`;
-
-  throw new z.errors.Error(message, 'TryPostError', response.status);
+  throw new z.errors.Error(body.message ?? statusMessage(response.status), 'TryPostError', response.status);
 };

@@ -1,7 +1,7 @@
 import type { PlainOutputField, ZObject } from 'zapier-platform-core';
 
 import { normalizeAccount, normalizeAwaitingApproval, normalizeIdea } from '@/normalize.js';
-import { fetchAllPages, fetchPage } from '@/request.js';
+import { fetchAllPages, fetchList } from '@/request.js';
 import { accountSample, ideaSample, postAwaitingApprovalSample } from '@/samples.js';
 import type { ApiIdea, Idea } from '@/types/idea.js';
 import type { ApiPost, PostAwaitingApproval } from '@/types/post.js';
@@ -12,7 +12,7 @@ export const newIdea = {
   noun: 'Idea',
   display: { label: 'New Idea', description: 'Triggers when an idea is added in TryPost.' },
   operation: {
-    perform: async (z: ZObject): Promise<Idea[]> => (await fetchPage<ApiIdea>(z, '/ideas', { page: 1 })).data.map(normalizeIdea),
+    perform: async (z: ZObject): Promise<Idea[]> => (await fetchList<ApiIdea>(z, '/ideas')).map(normalizeIdea),
     sample: ideaSample,
   },
 };

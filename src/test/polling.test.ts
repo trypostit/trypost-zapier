@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { normalizeAccount, normalizeAwaitingApproval, normalizeIdea } from '@/normalize.js';
 import { pendingPost, restAccount, restIdea } from '@/test/fixtures/api.js';
-import { api, appTester, bundleWith, page } from '@/test/helpers.js';
+import { api, appTester, bundleWith, mockPage, page } from '@/test/helpers.js';
 import { newIdea, newSocialAccount, postAwaitingApproval } from '@/triggers/polling.js';
 
 const pendingPage = (posts: typeof pendingPost[], current = 1, last = 1) =>
@@ -10,7 +10,7 @@ const pendingPage = (posts: typeof pendingPost[], current = 1, last = 1) =>
 
 describe('New Idea', () => {
   it('lists the newest ideas', async () => {
-    api().get('/ideas').query({ page: '1' }).reply(200, page([restIdea]));
+    api().get('/ideas').reply(200, page([restIdea]));
 
     expect(await appTester(newIdea.operation.perform, bundleWith({}))).toEqual([normalizeIdea(restIdea)]);
   });
@@ -53,8 +53,8 @@ describe('New Post Awaiting Approval', () => {
 
 describe('New Social Account', () => {
   it('reads every page', async () => {
-    api().get('/social-accounts').query({ page: '1' }).reply(200, page([restAccount], 1, 2));
-    api().get('/social-accounts').query({ page: '2' }).reply(200, page([{ ...restAccount, id: 'a9' }], 2, 2));
+    mockPage('/social-accounts', [restAccount], {}, 1, 2);
+    mockPage('/social-accounts', [{ ...restAccount, id: 'a9' }], {}, 2, 2);
 
     expect(await appTester(newSocialAccount.operation.perform, bundleWith({}))).toEqual([
       normalizeAccount(restAccount),

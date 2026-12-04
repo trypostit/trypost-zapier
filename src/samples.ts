@@ -10,8 +10,9 @@ import {
 } from '@/normalize.js';
 import type { Deleted } from '@/types/api.js';
 import type { MetricComparison } from '@/types/analytics.js';
+import type { DropdownOption } from '@/types/dropdown.js';
 import type { ApiLabel } from '@/types/label.js';
-import type { ApiPost, PostDeletedEvent } from '@/types/post.js';
+import type { ApiPost, AttachedMedia, PostBatch, PostDeletedEvent } from '@/types/post.js';
 import type { ApiSocialAccount } from '@/types/socialAccount.js';
 
 const SUMMARY_METRICS = [
@@ -71,6 +72,12 @@ const post: ApiPost = {
 
 export const postSample = normalizePost(post);
 
+export const rejectedPostSample = normalizePost({ ...post, status: 'draft', publish_status: 'pending', published_at: null, platform_url: null });
+
+export const postBatchSample: PostBatch = { posts: [postSample], post_ids: postSample.id };
+
+export const attachedMediaSample: AttachedMedia = { ...postSample, attached_count: 1, failed_urls: [], failures: [] };
+
 export const postAwaitingApprovalSample = normalizeAwaitingApproval({
   ...post,
   status: 'pending_approval',
@@ -95,6 +102,8 @@ export const ideaSample = normalizeIdea({
   created_at: '2026-12-03 10:00:00',
   updated_at: '2026-12-03 10:00:00',
 });
+
+export const deletedIdeaSample: Deleted = { id: ideaSample.id, deleted: true };
 
 export const accountSample = normalizeAccount(account);
 
@@ -128,3 +137,5 @@ export const analyticsSample = normalizeAnalytics({
   summary: Object.fromEntries(SUMMARY_METRICS.map((name) => [name, emptyComparison])),
   top_posts: {},
 });
+
+export const dropdownSample = (noun: string): DropdownOption => ({ id: '1', name: noun });

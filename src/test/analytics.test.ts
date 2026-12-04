@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { getPostMetrics, getWorkspaceAnalytics } from '@/creates/analytics.js';
+import { customRangeFields, getPostMetrics, getWorkspaceAnalytics } from '@/creates/analytics.js';
 import { normalizePostMetrics, SNAPSHOT_COUNTS } from '@/normalize.js';
 import { postMetrics, workspaceAnalytics } from '@/test/fixtures/analytics.js';
+import { CHANNEL_ID, OTHER_CHANNEL_ID } from '@/test/fixtures/api.js';
 import { api, appTester, bundleWith } from '@/test/helpers.js';
 import type { ApiPostMetrics, WorkspaceAnalyticsInput } from '@/types/analytics.js';
 
@@ -31,6 +32,22 @@ describe('Get Post Metrics', () => {
       engagement_count: 57,
       exposure_count: 3120,
       impressions: 3120,
+    });
+  });
+
+  it('answers for a published post with no snapshot yet', async () => {
+    const pending: ApiPostMetrics = { ...postMetrics, metrics: { available: true, reason: null, snapshot: null, metrics: [] } };
+
+    api().get('/posts/p1/metrics').reply(200, pending);
+
+    expect(await appTester(perform, bundleWith({ post_id: 'p1' }))).toEqual({
+      post_id: postMetrics.post_id,
+      network: 'x',
+      publish_status: 'published',
+      permalink: postMetrics.platform_url,
+      available: true,
+      reason: null,
+      ...nullCounts,
     });
   });
 
@@ -64,10 +81,14 @@ describe('Get Workspace Analytics', () => {
   it('sends the range, channels and labels, skipping empty entries', async () => {
     api()
       .get('/analytics')
-      .query({ range: '7d', 'channels[]': ['a1', 'a2'], 'labels[]': 'l1' })
+      .query({ range: '7d', 'channels[]': [CHANNEL_ID, OTHER_CHANNEL_ID], 'labels[]': 'l1' })
       .reply(200, workspaceAnalytics);
 
-    await appTester(perform, bundleWith({ range: '7d', channel_ids: ['a1', '', 'a2'], label_ids: ['', 'l1'] }));
+    await appTester(perform, bundleWith({ range: '7d', channel_ids: [CHANNEL_ID, '', OTHER_CHANNEL_ID], label_ids: ['', 'l1'] }));
+  });
+
+  it('refuses a channel that is not a TryPost channel ID, so the report never covers every channel by mistake', async () => {
+    await expect(appTester(perform, bundleWith({ range: '7d', channel_ids: [CHANNEL_ID, 'Acme'] }))).rejects.toThrow(/Acme.. is not a TryPost channel ID/);
   });
 
   it('sends custom dates as calendar days', async () => {
@@ -76,11 +97,21 @@ describe('Get Workspace Analytics', () => {
       .query({ range: 'custom', start: '2026-11-01', end: '2026-11-30' })
       .reply(200, workspaceAnalytics);
 
-    await appTester(perform, bundleWith({ range: 'custom', start: '2026-11-01T00:00:00-03:00', end: 'Nov 30 2026 12:00 UTC' }));
+    await appTester(perform, bundleWith({ range: 'custom', start: '2026-11-01T00:00:00-03:00', end: '2026-11-30T23:30:00-03:00' }));
   });
 
-  it('refuses a custom date it cannot read', async () => {
-    await expect(appTester(perform, bundleWith({ range: 'custom', start: 'soon', end: '2026-11-30' }))).rejects.toThrow(/soon.. is not a date and time/);
+  it.each(['soon', 'Nov 30 2026 23:30 -0300'])('refuses a custom date that is not written as a calendar day (%s)', async (start) => {
+    await expect(appTester(perform, bundleWith({ range: 'custom', start, end: '2026-11-30' }))).rejects.toThrow(/is not a date TryPost can read/);
+  });
+
+  it.each<[WorkspaceAnalyticsInput['range'], string[]]>([
+    ['custom', ['start', 'end']],
+    ['7d', []],
+    ['', []],
+  ])('asks for start and end dates only for custom dates (%s)', async (range, keys) => {
+    const fields = await appTester(customRangeFields, bundleWith({ range }));
+
+    expect(fields.map((field) => field.key)).toEqual(keys);
   });
 
   it('names each summary value, previous and change', async () => {

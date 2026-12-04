@@ -1,10 +1,9 @@
 import type { Bundle, InputField, ZObject } from 'zapier-platform-core';
 
-import { filled, filledList, invalidData, labelsField, mediaUrlsField, metaJsonField, postIdField, scheduleFields, statusField } from '@/fields.js';
+import { buildPostBody, filled, filledList, invalidData, labelsField, mediaUrlsField, metaJsonField, postIdField, scheduleFields, statusField } from '@/fields.js';
 import { normalizePost } from '@/normalize.js';
-import { request } from '@/request.js';
-import { deletedPostSample, postSample } from '@/samples.js';
-import { buildPostBody } from '@/creates/post.js';
+import { deleteRecord, request } from '@/request.js';
+import { attachedMediaSample, deletedPostSample, postSample } from '@/samples.js';
 import { withInput } from '@/bundle.js';
 import type { Deleted } from '@/types/api.js';
 import type {
@@ -53,11 +52,9 @@ export const deletePost = {
   display: { label: 'Delete Post', description: 'Deletes a post from TryPost.' },
   operation: {
     inputFields: [postIdField],
-    perform: withInput(async (z: ZObject, bundle: Bundle<PostIdInput>): Promise<Deleted> => {
-      await request<unknown>(z, `/posts/${bundle.inputData.post_id}`, { method: 'DELETE' });
-
-      return { id: bundle.inputData.post_id, deleted: true };
-    }),
+    perform: withInput((z: ZObject, bundle: Bundle<PostIdInput>): Promise<Deleted> =>
+      deleteRecord(z, `/posts/${bundle.inputData.post_id}`, bundle.inputData.post_id),
+    ),
     sample: deletedPostSample,
   },
 };
@@ -83,14 +80,14 @@ export const attachMedia = {
       }
 
       const body: AttachMediaRequestBody = { urls: urls.map((url) => ({ url })) };
-      const response = await request<AttachMediaResponse>(z, `/posts/${bundle.inputData.post_id}/media/from-url`, { method: 'POST', body });
+      const { post, ...result } = await request<AttachMediaResponse>(z, `/posts/${bundle.inputData.post_id}/media/from-url`, { method: 'POST', body });
 
-      if (response.attached_count === 0 && filled(response.failures)) {
-        throw new z.errors.Error(failureList(response.failures), 'MediaFailed', 422);
+      if (result.attached_count === 0 && filled(result.failures)) {
+        throw new z.errors.Error(failureList(result.failures), 'MediaFailed', 422);
       }
 
-      return { ...normalizePost(response.post), attached_count: response.attached_count, failed_urls: response.failed_urls, failures: response.failures };
+      return { ...normalizePost(post), ...result };
     }),
-    sample: { ...postSample, attached_count: 1, failed_urls: [], failures: [] } satisfies AttachedMedia,
+    sample: attachedMediaSample,
   },
 };

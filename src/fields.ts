@@ -2,7 +2,7 @@ import type { Bundle, PlainInputField, ZObject } from 'zapier-platform-core';
 
 import { fetchAllPages } from '@/request.js';
 import type { JsonObject } from '@/types/api.js';
-import type { PostInput } from '@/types/post.js';
+import type { NetworkField, PostInput, PostRequestBody } from '@/types/post.js';
 import type { ApiSocialAccount, ChannelInput, Platform } from '@/types/socialAccount.js';
 
 export const filled = <T>(value: T | null | undefined): value is Exclude<T, ''> => {
@@ -13,13 +13,30 @@ export const filled = <T>(value: T | null | undefined): value is Exclude<T, ''> 
   return value !== undefined && value !== null && value !== '';
 };
 
-export const filledList = (values: readonly string[] | undefined): string[] => (values ?? []).filter((value) => filled(value));
+export const filledList = (values: readonly string[] | undefined): string[] => (values ?? []).filter(filled);
 
 export const present = <T>(value: T | null | undefined): Exclude<T, ''> | undefined => (filled(value) ? value : undefined);
 
 export const presentList = (values: readonly string[] | undefined): string[] | undefined => present(filledList(values));
 
+export const found = <T, R>(match: T | null | undefined, normalize: (value: T) => R): R[] => (filled(match) ? [normalize(match)] : []);
+
 export const invalidData = (z: ZObject, message: string): Error => new z.errors.Error(message, 'InvalidData', 400);
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const checkedChannelId = (z: ZObject, value: string): string => {
+  if (!UUID.test(value)) {
+    throw invalidData(z, `"${value}" is not a TryPost channel ID. Pick a channel from the list, or use the ID from Find Social Account.`);
+  }
+
+  return value;
+};
+
+export const channelId = (z: ZObject, value: string | undefined): string | undefined => (filled(value) ? checkedChannelId(z, value) : undefined);
+
+export const channelIds = (z: ZObject, values: readonly string[] | undefined): string[] | undefined =>
+  presentList(values)?.map((value) => checkedChannelId(z, value));
 
 export const toUtc = (z: ZObject, value: string | undefined): string | undefined => {
   if (!filled(value)) {
@@ -59,6 +76,14 @@ export const channelFilterField: PlainInputField = {
   required: false,
   altersDynamicFields: false,
   helpText: 'Only posts on this channel. Leave empty for every channel.',
+};
+
+export const channelsField: PlainInputField = {
+  ...channelField,
+  key: 'social_account_ids',
+  label: 'Channels',
+  list: true,
+  altersDynamicFields: false,
 };
 
 export const postIdField: PlainInputField = {
@@ -147,10 +172,6 @@ export const scheduleFields = (_z: ZObject, bundle: Bundle<PostInput>): PlainInp
   return [scheduleModeField, scheduledAtField];
 };
 
-type NetworkField = PlainInputField & { key: NetworkMetaKey };
-
-type NetworkMetaKey = 'board_id' | 'channel_id' | 'privacy_level' | 'title';
-
 const NETWORK_FIELDS: Partial<Record<Platform, NetworkField>> = {
   pinterest: { key: 'board_id', label: 'Pinterest Board', required: true, dynamic: 'pinterest_board_list.id.name' },
   discord: { key: 'channel_id', label: 'Discord Channel', required: true, dynamic: 'discord_channel_list.id.name' },
@@ -202,3 +223,31 @@ export const buildMeta = (z: ZObject, input: PostInput): JsonObject | undefined 
 
   return filled(Object.keys(meta)) ? meta : undefined;
 };
+
+const scheduledAt = (z: ZObject, input: PostInput): string | undefined => {
+  if (!isScheduled(input) || isQueued(input)) {
+    return undefined;
+  }
+
+  return toUtc(z, input.scheduled_at);
+};
+
+const queuePosition = (input: PostInput): PostRequestBody['queue'] => {
+  if (!isQueued(input)) {
+    return undefined;
+  }
+
+  return present(input.queue);
+};
+
+export const buildPostBody = (z: ZObject, input: PostInput): PostRequestBody => ({
+  social_account_id: present(input.social_account_id),
+  content: present(input.content),
+  status: present(input.status),
+  content_type: present(input.content_type),
+  label_ids: presentList(input.label_ids),
+  queue: queuePosition(input),
+  scheduled_at: scheduledAt(z, input),
+  media: presentList(input.media_urls)?.map((url) => ({ url })),
+  meta: buildMeta(z, input),
+});

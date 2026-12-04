@@ -1,3 +1,5 @@
+import type { PlainInputField } from 'zapier-platform-core';
+
 import type { Blankable, JsonObject, Person } from '@/types/api.js';
 import type { ApiLabel, LabelRef } from '@/types/label.js';
 import type { ApiSocialAccount, ChannelInput, Platform } from '@/types/socialAccount.js';
@@ -73,9 +75,17 @@ export type ScheduleMode = 'date' | 'queue';
 
 export type QueuePosition = 'next' | 'top';
 
-export type PostInput = ChannelInput & {
+export type PostAction = 'draft' | 'scheduled' | 'publishing';
+
+export type NetworkSettingsInput = { board_id?: string; channel_id?: string; privacy_level?: string; title?: string };
+
+export type NetworkMetaKey = keyof NetworkSettingsInput;
+
+export type NetworkField = PlainInputField & { key: NetworkMetaKey };
+
+export type PostInput = ChannelInput & NetworkSettingsInput & {
   content?: string;
-  status?: Blankable<PostStatus>;
+  status?: Blankable<PostAction>;
   schedule_mode?: Blankable<ScheduleMode>;
   queue?: Blankable<QueuePosition>;
   scheduled_at?: string;
@@ -83,10 +93,6 @@ export type PostInput = ChannelInput & {
   media_urls?: readonly string[];
   label_ids?: readonly string[];
   meta_json?: string;
-  board_id?: string;
-  channel_id?: string;
-  privacy_level?: string;
-  title?: string;
 };
 
 export type PostIdInput = { post_id: string };
@@ -100,7 +106,7 @@ export type MediaUrl = { url: string };
 export type PostRequestBody = {
   social_account_id?: string;
   content?: string;
-  status?: PostStatus;
+  status?: PostAction;
   content_type?: string;
   label_ids?: readonly string[];
   queue?: QueuePosition;
@@ -128,9 +134,11 @@ export type AttachMediaRequestBody = { urls: MediaUrl[] };
 
 export type MediaFailure = { url: string; reason: string; message: string };
 
-export type AttachMediaResponse = { post: ApiPost; attached_count: number; failed_urls: string[]; failures: MediaFailure[] };
+export type MediaAttachResult = { attached_count: number; failed_urls: string[]; failures: MediaFailure[] };
 
-export type AttachedMedia = Post & { attached_count: number; failed_urls: string[]; failures: MediaFailure[] };
+export type AttachMediaResponse = { post: ApiPost } & MediaAttachResult;
+
+export type AttachedMedia = Post & MediaAttachResult;
 
 export type FindPostInput = ChannelInput & { search?: string; status?: Blankable<PostStatus> };
 

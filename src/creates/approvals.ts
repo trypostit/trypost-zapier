@@ -3,7 +3,7 @@ import type { Bundle, InputField, ZObject } from 'zapier-platform-core';
 import { filled, invalidData, postIdField, toUtc } from '@/fields.js';
 import { normalizeNote, normalizePost } from '@/normalize.js';
 import { request } from '@/request.js';
-import { noteSample, postSample } from '@/samples.js';
+import { noteSample, postSample, rejectedPostSample } from '@/samples.js';
 import { withInput } from '@/bundle.js';
 import type { AddNoteInput, ApiPostNote, Note, NoteRequestBody } from '@/types/note.js';
 import type { ApiPost, ApprovePostInput, ApprovePostRequestBody, Post, PostIdInput } from '@/types/post.js';
@@ -54,7 +54,7 @@ export const rejectPost = {
     perform: withInput(async (z: ZObject, bundle: Bundle<PostIdInput>): Promise<Post> =>
       normalizePost(await request<ApiPost>(z, `/posts/${bundle.inputData.post_id}/reject`, { method: 'POST' })),
     ),
-    sample: { ...postSample, status: 'draft' } satisfies Post,
+    sample: rejectedPostSample,
   },
 };
 

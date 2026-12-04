@@ -35,6 +35,10 @@ describe('Create Posts on Several Channels', () => {
     await appTester(perform, bundleWith({ social_account_ids: ['a1'], status: 'scheduled', schedule_mode: 'date', scheduled_at: '2026-12-10T12:00:00-03:00' }));
   });
 
+  it.each<string[]>([[], ['']])('refuses no channels before calling TryPost (%j)', async (...channels) => {
+    await expect(appTester(perform, bundleWith({ social_account_ids: channels, content: 'Hello' }))).rejects.toThrow(/Pick at least one channel/);
+  });
+
   it('returns every created post normalized', async () => {
     api()
       .post('/posts/batch')
