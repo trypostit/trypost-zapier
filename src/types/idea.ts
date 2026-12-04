@@ -6,9 +6,9 @@ export type ApiIdea = {
   idea_stage_id: string | null;
   title: string | null;
   body: string | null;
-  position?: number;
-  media?: JsonObject[];
-  labels: ApiLabel[];
+  position: number;
+  media: JsonObject[];
+  labels?: ApiLabel[];
   created_at: string;
   updated_at: string;
 };
@@ -26,8 +26,14 @@ export type Idea = {
   updated_at: string | null;
 };
 
-export type IdeaRequestBody = { title?: string; body?: string; idea_stage_id?: string; label_ids?: readonly string[] };
+export type IdeaInput = { title?: string; body?: string; idea_stage_id?: string; label_ids?: readonly string[] };
 
-export type IdeaInput = IdeaRequestBody & { idea_id?: string };
+export type IdeaIdInput = { idea_id: string };
+
+export type UpdateIdeaInput = IdeaInput & IdeaIdInput;
+
+export type MoveIdeaInput = IdeaIdInput & { idea_stage_id: string };
+
+export type IdeaRequestBody = IdeaInput;
 
 export type FindIdeaInput = { title: string };

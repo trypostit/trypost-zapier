@@ -1,27 +1,25 @@
-import type { BeforeRequestMiddleware, Bundle, HttpResponse, ZObject } from 'zapier-platform-core';
+import type { Bundle, HttpResponse, ZObject } from 'zapier-platform-core';
 
 import type { ErrorBody, TryPostRequest } from '@/types/api.js';
 
 const STATUS_MESSAGES: Record<number, string> = {
   401: 'TryPost refused the API key. Create a new one in TryPost → Settings → Integrations → API and reconnect.',
   402: 'This TryPost workspace has no active subscription. Subscribe in TryPost, then try again.',
-  403: "The API key's user must be an admin of the TryPost workspace.",
 };
 
-export const addAuthHeaders = (request: TryPostRequest, _z: ZObject, bundle: Bundle) => {
+export const addAuthHeaders = (request: TryPostRequest, _z: ZObject, bundle: Bundle): TryPostRequest => {
   request.headers = {
     ...request.headers,
     Accept: 'application/json',
     Authorization: `Bearer ${bundle.authData.api_key}`,
   };
-  request.skipThrowForStatus = true;
 
   return request;
 };
 
 const bodyOf = (response: HttpResponse): ErrorBody => {
   try {
-    return (response.json as ErrorBody) ?? {};
+    return (response.json as ErrorBody | undefined) ?? {};
   } catch {
     return {};
   }
@@ -33,24 +31,18 @@ const validationMessage = (body: ErrorBody): string => {
   return [body.message, ...fields].filter(Boolean).join('\n');
 };
 
-export const handleErrors = (response: HttpResponse, z: ZObject) => {
+export const handleErrors = (response: HttpResponse, z: ZObject): HttpResponse => {
   const allowed = (response.request as TryPostRequest).allowStatuses ?? [];
 
   if (response.status < 400 || allowed.includes(response.status)) {
     return response;
   }
 
-  const body = bodyOf(response);
-
   if (response.status === 401) {
     throw new z.errors.ExpiredAuthError(STATUS_MESSAGES[401]);
   }
 
-  if (response.status === 429) {
-    const delay = Number(response.getHeader('retry-after') ?? 60);
-
-    throw new z.errors.ThrottledError('TryPost rate limit reached (60 requests a minute per workspace).', delay);
-  }
+  const body = bodyOf(response);
 
   if (response.status === 422) {
     throw new z.errors.Error(validationMessage(body), 'ValidationError', 422);
@@ -60,7 +52,3 @@ export const handleErrors = (response: HttpResponse, z: ZObject) => {
 
   throw new z.errors.Error(message, 'TryPostError', response.status);
 };
-
-export const befores: BeforeRequestMiddleware[] = [addAuthHeaders];
-
-export const afters = [handleErrors];

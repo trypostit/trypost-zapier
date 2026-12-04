@@ -1,22 +1,25 @@
 import type { Bundle, ZObject } from 'zapier-platform-core';
 
-import { latestPosts, makePostHookTrigger, subscribeHook, unsubscribeHook, verifiedBody } from '@/triggers/postHook.js';
-import { withInput } from '@/bundle.js';
-import type { DeletedPost } from '@/types/post.js';
-import type { ChannelFilterInput } from '@/types/webhook.js';
+import { filled } from '@/fields.js';
+import { request } from '@/request.js';
+import { postDeletedSample } from '@/samples.js';
+import { deliveredData, latestPosts, makePostHookTrigger, PAUSED_WEBHOOK_NOTE, subscribeHook, unsubscribeHook } from '@/triggers/postHook.js';
+import type { PostDeletedEvent } from '@/types/post.js';
+import type { Workspace } from '@/types/workspace.js';
 
 export const postCreated = makePostHookTrigger({
   key: 'post_created',
   event: 'post.created',
   label: 'New Post',
-  description: 'Triggers when a post is created in TryPost.',
+  description: 'Triggers when a post is created in TryPost, including a post created already scheduled.',
 });
 
 export const postScheduled = makePostHookTrigger({
   key: 'post_scheduled',
   event: 'post.scheduled',
   label: 'Post Scheduled',
-  description: 'Triggers when a post is scheduled, and again each time it is rescheduled.',
+  description:
+    'Triggers when a post moves to scheduled, such as a draft being scheduled or a post being approved. A post created already scheduled triggers New Post instead, and changing the time of a scheduled post does not trigger.',
   sampleStatus: 'scheduled',
 });
 
@@ -24,7 +27,7 @@ export const postUnscheduled = makePostHookTrigger({
   key: 'post_unscheduled',
   event: 'post.unscheduled',
   label: 'Post Unscheduled',
-  description: 'Triggers when a scheduled post goes back to draft.',
+  description: 'Triggers when a scheduled post goes back to draft or is sent for approval.',
 });
 
 export const postPublished = makePostHookTrigger({
@@ -57,42 +60,31 @@ export const postRestored = makePostHookTrigger({
   description: 'Triggers when a post marked deleted on its network is seen there again.',
 });
 
-const deletedSample: DeletedPost = { id: '9d3c1f2a-6b4e-4c8a-9f1e-2a7b5c8d0e41', workspace_id: '9a0b1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d' };
-
 export const postDeleted = {
   key: 'post_deleted',
   noun: 'Post',
   display: {
     label: 'Post Deleted',
-    description:
-      'Triggers when a post is deleted in TryPost. Only the post ID is sent. If TryPost pauses the webhook after repeated failed deliveries, turn the Zap off and on again.',
+    description: `Triggers when a post is deleted in TryPost. Only the post ID is sent, so this trigger cannot be limited to one channel. ${PAUSED_WEBHOOK_NOTE}`,
   },
   operation: {
     type: 'hook' as const,
     performSubscribe: subscribeHook('post.deleted'),
     performUnsubscribe: unsubscribeHook,
-    perform: withInput(async (_z: ZObject, bundle: Bundle<ChannelFilterInput>): Promise<DeletedPost[]> => {
-      const body = verifiedBody<DeletedPost>(bundle);
+    perform: async (_z: ZObject, bundle: Bundle): Promise<PostDeletedEvent[]> => {
+      const data = deliveredData<PostDeletedEvent>(bundle, 'post.deleted');
 
-      if (!body || body.type !== 'post.deleted') {
-        return [];
-      }
+      return filled(data) ? [{ id: data.id, workspace_id: data.workspace_id }] : [];
+    },
+    performList: async (z: ZObject): Promise<PostDeletedEvent[]> => {
+      const [posts, workspace] = await Promise.all([latestPosts(z), request<Workspace>(z, '/workspace')]);
 
-      return [{ id: body.data.id, workspace_id: body.data.workspace_id }];
-    }),
-    performList: async (z: ZObject): Promise<DeletedPost[]> =>
-      (await latestPosts(z)).map((post) => ({ id: post.id, workspace_id: post.workspace_id ?? deletedSample.workspace_id })),
-    sample: deletedSample,
+      return posts.map((post) => ({ id: post.id, workspace_id: workspace.id }));
+    },
+    sample: postDeletedSample,
   },
 };
 
-export const hookTriggers = [
-  postCreated,
-  postScheduled,
-  postUnscheduled,
-  postPublished,
-  postFailed,
-  postDeleted,
-  postDeletedOnNetwork,
-  postRestored,
-];
+export const postHookTriggers = [postCreated, postScheduled, postUnscheduled, postPublished, postFailed, postDeletedOnNetwork, postRestored];
+
+export const hookTriggers = [...postHookTriggers, postDeleted];

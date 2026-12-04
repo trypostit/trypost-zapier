@@ -40,13 +40,13 @@ Post to **Instagram, TikTok, LinkedIn, X, Threads, Bluesky, Mastodon, Facebook, 
 
 ## Triggers
 
-Instant triggers use TryPost webhooks, so they fire as soon as the event happens. Each one can be limited to one channel.
+Instant triggers use TryPost webhooks, so they fire as soon as the event happens. Each one except Post Deleted can be limited to one channel.
 
 | Trigger | Fires when |
 | --- | --- |
-| New Post | A post is created. |
-| Post Scheduled | A post is scheduled, and again each time it is rescheduled. |
-| Post Unscheduled | A scheduled post goes back to draft. |
+| New Post | A post is created, including a post created already scheduled. |
+| Post Scheduled | A post moves to scheduled, such as a draft being scheduled or a post being approved. Changing the time of a scheduled post does not trigger it. |
+| Post Unscheduled | A scheduled post goes back to draft or is sent for approval. |
 | Post Published | A post is published on its network. |
 | Post Failed | A post fails to publish. |
 | Post Deleted | A post is deleted in TryPost (only its ID is sent). |
@@ -80,7 +80,7 @@ Instant triggers use TryPost webhooks, so they fire as soon as the event happens
 
 | Search | Finds |
 | --- | --- |
-| Find Post | The latest post matching a text, status or channel. |
+| Find Post | A post matching a text, status or channel: posts without a date first, then the latest by date. |
 | Find Idea | An idea whose title contains a text (looks at the 5 newest pages of ideas). |
 | Find Social Account | A connected account by its name or username. |
 | Find or Create Label | A label by name, created when it does not exist. |
@@ -98,7 +98,7 @@ An API key belongs to one workspace. To work with several workspaces, add one co
 
 - **Scheduling:** **At a date and time** uses the time zone of your Zapier account and is sent to TryPost as the same instant. **Add to the channel's queue** uses the posting times set for the channel in TryPost: the next free time, or the top of the queue.
 - **Network settings:** when you pick a Pinterest, Discord, TikTok or YouTube channel, Create Post asks for the board, channel, privacy level or title. Anything else a network takes (polls, thread replies, a first comment, Google Business events) goes in **Network Settings (JSON)**; the [API reference](https://docs.trypost.it/api-reference/posts/create-post) lists every setting.
-- **Errors:** when TryPost refuses a request, the Zap shows TryPost's own message for each field, for example `queue: This channel has no posting times.` If the API key is revoked, Zapier asks you to reconnect with a new one.
+- **Errors:** when TryPost refuses a request, the Zap shows TryPost's own message, with each field for a validation error, for example `queue: This channel has no posting times.` A date Zapier cannot read is refused before anything is sent. If the API key is revoked, Zapier asks you to reconnect with a new one.
 - **Rate limit:** TryPost accepts 60 requests a minute per workspace. Zapier waits and retries when it is reached.
 - **Webhooks:** each instant trigger creates its own webhook in TryPost (you will see it under **Settings > Integrations > Webhooks**) and deletes it when the Zap is turned off. If TryPost pauses that webhook after repeated failed deliveries, turn the Zap off and on again.
 

@@ -1,37 +1,38 @@
 import { describe, expect, it } from 'vitest';
 
 import { htmlToText, normalizeAccount, normalizeIdea, normalizeLabel, normalizePost, toIso } from '@/normalize.js';
-import { restAccount, restIdea, restLabel, restPost, webhookPost } from '@/test/fixtures/posts.js';
+import { restAccount, restIdea, restLabel, restPost, webhookPost } from '@/test/fixtures/api.js';
 
 describe('normalizePost', () => {
   it('normalizes a webhook post', () => {
-    const post = normalizePost(webhookPost);
-
-    expect(post).toMatchObject({
+    expect(normalizePost(webhookPost)).toEqual({
       id: 'p1',
       status: 'scheduled',
       publish_status: 'pending',
+      content: '<p>Launch day &amp; more</p><p>See you</p>',
+      content_text: 'Launch day & more\nSee you',
+      content_type: 'linkedin_post',
       channel_id: 'a1',
       network: 'linkedin',
       channel_name: 'Acme Inc',
       channel_username: 'acme',
-      permalink: 'https://linkedin.com/p/1',
       scheduled_at: '2026-12-10T15:00:00.000Z',
       published_at: null,
-      label_names: 'Launch, Blog',
+      permalink: 'https://linkedin.com/p/1',
+      error_message: null,
       labels: [
         { id: 'l1', name: 'Launch' },
         { id: 'l2', name: 'Blog' },
       ],
+      label_names: 'Launch, Blog',
       author_name: 'Jane Cooper',
       created_at: '2026-12-03T10:00:00.000Z',
+      updated_at: '2026-12-03T10:05:00.000Z',
     });
   });
 
-  it('normalizes a REST post', () => {
-    const post = normalizePost(restPost);
-
-    expect(post).toMatchObject({
+  it('normalizes a REST post with dates in UTC', () => {
+    expect(normalizePost(restPost)).toMatchObject({
       id: 'p2',
       channel_id: 'a2',
       network: 'x',
@@ -42,20 +43,52 @@ describe('normalizePost', () => {
     });
   });
 
-  it('a post whose channel is gone keeps its display name', () => {
-    const post = normalizePost({ ...webhookPost, social_account: null, social_account_id: null, display_name: 'Acme' });
-
-    expect(post.channel_id).toBeNull();
-    expect(post.channel_name).toBe('Acme');
-    expect(post.network).toBe('linkedin');
+  it('keeps the display name of a post whose channel is gone', () => {
+    expect(normalizePost({ ...webhookPost, social_account: null, social_account_id: null, display_name: 'Acme' })).toMatchObject({
+      channel_id: null,
+      channel_name: 'Acme',
+      network: 'linkedin',
+    });
   });
 
-  it('content_text strips HTML', () => {
-    expect(htmlToText('<p>Hi &amp; bye</p><p>Two</p>')).toBe('Hi & bye\nTwo');
-    expect(normalizePost(webhookPost).content_text).toBe('Launch day & more\nSee you');
+  it('reads a post without labels, author, channel or text', () => {
+    const { labels: _labels, social_account: _account, ...bare } = restPost;
+
+    expect(normalizePost({ ...bare, author: null, content: null })).toMatchObject({
+      content: '',
+      content_text: '',
+      labels: [],
+      label_names: '',
+      author_name: null,
+      channel_id: null,
+      channel_name: 'Acme',
+    });
+  });
+});
+
+describe('htmlToText', () => {
+  it('turns paragraphs and line breaks into lines', () => {
+    expect(htmlToText('<p>One<br>Two<br/>Three</p><p>Four</p>')).toBe('One\nTwo\nThree\nFour');
   });
 
-  it('toIso keeps null', () => {
+  it('decodes named and numeric entities', () => {
+    expect(htmlToText('<p>&amp; &lt;b&gt; &quot;hi&quot; &#39;yo&#39; a&nbsp;b &#8217; &#x1F680; &unknown;</p>')).toBe(
+      '& <b> "hi" \'yo\' a b ’ 🚀 &unknown;',
+    );
+  });
+
+  it('is empty without HTML', () => {
+    expect(htmlToText(null)).toBe('');
+  });
+});
+
+describe('toIso', () => {
+  it('reads both date formats TryPost sends as UTC', () => {
+    expect(toIso('2026-12-03 10:00:00')).toBe('2026-12-03T10:00:00.000Z');
+    expect(toIso('2026-12-03T07:00:00-03:00')).toBe('2026-12-03T10:00:00.000Z');
+  });
+
+  it('keeps null', () => {
     expect(toIso(null)).toBeNull();
     expect(toIso(undefined)).toBeNull();
   });
@@ -75,7 +108,13 @@ describe('other normalizers', () => {
     });
   });
 
-  it('normalizes an account', () => {
+  it('normalizes an idea without title or labels', () => {
+    const { labels: _labels, ...bare } = restIdea;
+
+    expect(normalizeIdea({ ...bare, title: null })).toMatchObject({ title: null, labels: [], label_names: '' });
+  });
+
+  it('normalizes an account, with or without its schedule details', () => {
     expect(normalizeAccount(restAccount)).toEqual({
       id: 'a2',
       network: 'x',
@@ -84,6 +123,10 @@ describe('other normalizers', () => {
       status: 'connected',
       has_posting_schedule: true,
       timezone: 'America/New_York',
+    });
+    expect(normalizeAccount({ id: 'a1', platform: 'x', display_name: null, username: null, status: null })).toMatchObject({
+      has_posting_schedule: null,
+      timezone: null,
     });
   });
 

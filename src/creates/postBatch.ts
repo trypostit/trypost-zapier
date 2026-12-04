@@ -1,12 +1,12 @@
 import type { Bundle, InputField, ZObject } from 'zapier-platform-core';
 
-import { apiUrl } from '@/constants.js';
-import { channelField, filledList, labelsField, mediaUrlsField, metaJsonField } from '@/fields.js';
+import { channelField, filledList, labelsField, mediaUrlsField, metaJsonField, scheduleFields, statusField } from '@/fields.js';
 import { normalizePost } from '@/normalize.js';
+import { request } from '@/request.js';
 import { postSample } from '@/samples.js';
-import { buildPostBody, scheduleFields, statusField } from '@/creates/post.js';
+import { buildPostBody } from '@/creates/post.js';
 import { withInput } from '@/bundle.js';
-import type { PostBatch, PostBatchInput, PostBatchRequestBody, PostBatchResponse, PostDestination } from '@/types/post.js';
+import type { PostBatch, PostBatchInput, PostBatchRequestBody, PostBatchResponse } from '@/types/post.js';
 
 export const createPostsBatch = {
   key: 'create_posts_batch',
@@ -37,17 +37,16 @@ export const createPostsBatch = {
       },
     ] satisfies InputField[],
     perform: withInput(async (z: ZObject, bundle: Bundle<PostBatchInput>): Promise<PostBatch> => {
-      const { social_account_ids: selectedAccountIds, ...input } = bundle.inputData;
-      const accountIds = filledList(selectedAccountIds);
+      const { social_account_ids: accountIds, ...input } = bundle.inputData;
       const { meta, ...shared } = buildPostBody(z, input);
-      const destinations = accountIds.map((id): PostDestination => (meta ? { social_account_id: id, meta } : { social_account_id: id }));
-      const body: PostBatchRequestBody = { ...shared, destinations };
-
-      const response = await z.request({ url: apiUrl('/posts/batch'), method: 'POST', body });
-      const posts = (response.data as PostBatchResponse).posts.map(normalizePost);
+      const body: PostBatchRequestBody = {
+        ...shared,
+        destinations: filledList(accountIds).map((id) => ({ social_account_id: id, meta })),
+      };
+      const posts = (await request<PostBatchResponse>(z, '/posts/batch', { method: 'POST', body })).posts.map(normalizePost);
 
       return { posts, post_ids: posts.map((post) => post.id).join(', ') };
     }),
-    sample: { posts: [postSample], post_ids: postSample.id },
+    sample: { posts: [postSample], post_ids: postSample.id } satisfies PostBatch,
   },
 };

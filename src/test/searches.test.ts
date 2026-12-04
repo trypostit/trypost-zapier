@@ -1,72 +1,112 @@
 import { describe, expect, it } from 'vitest';
 
 import { normalizeAccount, normalizeIdea, normalizeLabel, normalizePost } from '@/normalize.js';
-import { restAccount, restIdea, restLabel, restPost } from '@/test/fixtures/posts.js';
-import { App, api, appTester, bundleWith } from '@/test/helpers.js';
 import { findIdea, findLabel, findPost, findSocialAccount } from '@/searches/index.js';
+import { restAccount, restIdea, restLabel, restPost } from '@/test/fixtures/api.js';
+import { App, api, appTester, bundleWith, page } from '@/test/helpers.js';
 
-const page = (data: unknown[], current = 1, last = 1) => ({ data, links: {}, meta: { current_page: current, last_page: last } });
+const otherIdea = { ...restIdea, id: 'i2', title: 'Other' };
 
-describe('searches', () => {
-  it('find post sends the filters', async () => {
+describe('Find Post', () => {
+  const { perform } = findPost.operation;
+
+  it('sends the filters and returns the first post', async () => {
     api()
       .get('/posts')
       .query({ search: 'launch', status: 'scheduled', 'channels[]': 'a2' })
       .reply(200, page([restPost, { ...restPost, id: 'p3' }]));
 
-    const result = await appTester(
-      findPost.operation.perform,
-      bundleWith({ search: 'launch', status: 'scheduled', social_account_id: 'a2' }),
-    );
-
-    expect(result).toEqual([normalizePost(restPost)]);
+    expect(await appTester(perform, bundleWith({ search: 'launch', status: 'scheduled', social_account_id: 'a2' }))).toEqual([normalizePost(restPost)]);
   });
 
-  it('find post returns nothing when no post matches', async () => {
+  it('sends only the filled filters', async () => {
     api().get('/posts').query({ search: 'none' }).reply(200, page([]));
 
-    expect(await appTester(findPost.operation.perform, bundleWith({ search: 'none' }))).toEqual([]);
+    expect(await appTester(perform, bundleWith({ search: 'none', social_account_id: '' }))).toEqual([]);
   });
 
-  it('find idea matches ignoring case', async () => {
-    api().get('/ideas').query({ page: '1' }).reply(200, page([restIdea]));
+  it('finds nothing without any filter', async () => {
+    expect(await appTester(perform, bundleWith({ search: '', social_account_id: '' }))).toEqual([]);
+  });
+});
 
-    const result = await appTester(findIdea.operation.perform, bundleWith({ title: 'HOLIDAY' }));
+describe('Find Idea', () => {
+  const { perform } = findIdea.operation;
 
-    expect(result).toEqual([normalizeIdea(restIdea)]);
+  it('matches part of the title ignoring case, on a later page', async () => {
+    api().get('/ideas').query({ page: '1' }).reply(200, page([otherIdea], 1, 2));
+    api().get('/ideas').query({ page: '2' }).reply(200, page([restIdea], 2, 2));
+
+    expect(await appTester(perform, bundleWith({ title: 'HOLIDAY' }))).toEqual([normalizeIdea(restIdea)]);
   });
 
-  it('find idea stops after five pages', async () => {
+  it('stops at the last page', async () => {
+    api().get('/ideas').query({ page: '1' }).reply(200, page([otherIdea], 1, 1));
+
+    expect(await appTester(perform, bundleWith({ title: 'Holiday' }))).toEqual([]);
+  });
+
+  it('stops after five pages', async () => {
     for (let number = 1; number <= 5; number += 1) {
-      api().get('/ideas').query({ page: String(number) }).reply(200, page([{ ...restIdea, title: 'Other' }], number, 9));
+      api().get('/ideas').query({ page: String(number) }).reply(200, page([otherIdea], number, 9));
     }
 
-    expect(await appTester(findIdea.operation.perform, bundleWith({ title: 'Holiday' }))).toEqual([]);
+    expect(await appTester(perform, bundleWith({ title: 'Holiday' }))).toEqual([]);
   });
 
-  it('find social account matches @username', async () => {
-    api().get('/social-accounts').query({ page: '1' }).reply(200, page([restAccount]));
+  it('finds nothing for an empty title', async () => {
+    expect(await appTester(perform, bundleWith({ title: ' ' }))).toEqual([]);
+  });
+});
 
-    const result = await appTester(findSocialAccount.operation.perform, bundleWith({ name: '@ACME' }));
+describe('Find Social Account', () => {
+  const { perform } = findSocialAccount.operation;
+  const unnamed = { ...restAccount, id: 'a1', display_name: 'Acme Pins', username: null };
+  const accounts = () => api().get('/social-accounts').query({ page: '1' }).reply(200, page([unnamed, restAccount]));
 
-    expect(result).toEqual([normalizeAccount(restAccount)]);
+  it('matches @username ignoring case', async () => {
+    accounts();
+
+    expect(await appTester(perform, bundleWith({ name: '@ACME' }))).toEqual([normalizeAccount(restAccount)]);
   });
 
-  it('find label matches ignoring case', async () => {
+  it('matches the display name', async () => {
+    accounts();
+
+    expect(await appTester(perform, bundleWith({ name: 'acme pins' }))).toEqual([normalizeAccount(unnamed)]);
+  });
+
+  it('finds nothing for an unknown name', async () => {
+    accounts();
+
+    expect(await appTester(perform, bundleWith({ name: 'Globex' }))).toEqual([]);
+  });
+
+  it('finds nothing for an empty name, even on an account without a username', async () => {
+    expect(await appTester(perform, bundleWith({ name: '@' }))).toEqual([]);
+  });
+});
+
+describe('Find Label', () => {
+  const { perform } = findLabel.operation;
+
+  it('matches ignoring case', async () => {
     api().get('/labels').query({ page: '1' }).reply(200, page([restLabel]));
 
-    const result = await appTester(findLabel.operation.perform, bundleWith({ name: 'launch' }));
-
-    expect(result).toEqual([normalizeLabel(restLabel)]);
+    expect(await appTester(perform, bundleWith({ name: 'launch' }))).toEqual([normalizeLabel(restLabel)]);
   });
 
-  it('find label returns [] when missing', async () => {
+  it('finds nothing when missing', async () => {
     api().get('/labels').query({ page: '1' }).reply(200, page([restLabel]));
 
-    expect(await appTester(findLabel.operation.perform, bundleWith({ name: 'Blog' }))).toEqual([]);
+    expect(await appTester(perform, bundleWith({ name: 'Blog' }))).toEqual([]);
   });
 
-  it('find label is paired with create label', () => {
+  it('finds nothing for an empty name', async () => {
+    expect(await appTester(perform, bundleWith({ name: '' }))).toEqual([]);
+  });
+
+  it('is paired with Create Label', () => {
     expect(App.searchOrCreates?.find_label).toMatchObject({ search: 'find_label', create: 'create_label' });
   });
 });

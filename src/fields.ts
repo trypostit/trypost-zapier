@@ -1,12 +1,11 @@
 import type { Bundle, PlainInputField, ZObject } from 'zapier-platform-core';
 
-import { apiUrl } from '@/constants.js';
-import type { JsonObject, Paginated } from '@/types/api.js';
-import type { ChannelInput } from '@/types/dropdown.js';
+import { fetchAllPages } from '@/request.js';
+import type { JsonObject } from '@/types/api.js';
 import type { PostInput } from '@/types/post.js';
-import type { ApiSocialAccount, Platform } from '@/types/socialAccount.js';
+import type { ApiSocialAccount, ChannelInput, Platform } from '@/types/socialAccount.js';
 
-export const filled = <T>(value: T | null | undefined): value is T => {
+export const filled = <T>(value: T | null | undefined): value is Exclude<T, ''> => {
   if (Array.isArray(value)) {
     return value.length > 0;
   }
@@ -16,25 +15,28 @@ export const filled = <T>(value: T | null | undefined): value is T => {
 
 export const filledList = (values: readonly string[] | undefined): string[] => (values ?? []).filter((value) => filled(value));
 
-export const fetchAllPages = async <T>(z: ZObject, path: string, params: Record<string, string> = {}): Promise<T[]> => {
-  const items: T[] = [];
-  let page = 1;
-  let lastPage = 1;
+export const present = <T>(value: T | null | undefined): Exclude<T, ''> | undefined => (filled(value) ? value : undefined);
 
-  do {
-    const response = await z.request({ url: apiUrl(path), params: { ...params, page } });
-    const body = response.data as Paginated<T>;
+export const presentList = (values: readonly string[] | undefined): string[] | undefined => present(filledList(values));
 
-    items.push(...body.data);
-    lastPage = body.meta.last_page;
-    page += 1;
-  } while (page <= lastPage);
+export const invalidData = (z: ZObject, message: string): Error => new z.errors.Error(message, 'InvalidData', 400);
 
-  return items;
+export const toUtc = (z: ZObject, value: string | undefined): string | undefined => {
+  if (!filled(value)) {
+    return undefined;
+  }
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    throw invalidData(z, `"${value}" is not a date and time TryPost can read. Use a format like 2026-12-10T15:00:00Z.`);
+  }
+
+  return date.toISOString();
 };
 
 export const findAccount = async (z: ZObject, accountId: string | undefined): Promise<ApiSocialAccount | undefined> => {
-  if (!accountId) {
+  if (!filled(accountId)) {
     return undefined;
   }
 
@@ -50,6 +52,22 @@ export const channelField: PlainInputField = {
   dynamic: 'channel_list.id.name',
   altersDynamicFields: true,
   helpText: 'The connected social account to post on.',
+};
+
+export const channelFilterField: PlainInputField = {
+  ...channelField,
+  required: false,
+  altersDynamicFields: false,
+  helpText: 'Only posts on this channel. Leave empty for every channel.',
+};
+
+export const postIdField: PlainInputField = {
+  key: 'post_id',
+  label: 'Post ID',
+  required: true,
+  dynamic: 'post_list.id.name',
+  search: 'find_post.id',
+  helpText: 'Pick a post, or use the ID from a TryPost trigger or the Find Post search.',
 };
 
 export const labelsField: PlainInputField = {
@@ -74,69 +92,113 @@ export const metaJsonField: PlainInputField = {
     'Advanced. A JSON object with settings for the channel network, such as polls, thread replies or a first comment. See [network settings](https://docs.trypost.it/api-reference/posts/create-post).',
 };
 
-const NETWORK_FIELDS: Partial<Record<Platform, PlainInputField>> = {
-  pinterest: {
-    key: 'board_id',
-    label: 'Pinterest Board',
-    required: true,
-    dynamic: 'pinterest_board_list.id.name',
-  },
-  discord: {
-    key: 'channel_id',
-    label: 'Discord Channel',
-    required: true,
-    dynamic: 'discord_channel_list.id.name',
-  },
-  tiktok: {
-    key: 'privacy_level',
-    label: 'TikTok Privacy',
-    required: true,
-    dynamic: 'tiktok_privacy_list.id.name',
-  },
-  youtube: {
-    key: 'title',
-    label: 'YouTube Title',
-    helpText: 'Defaults to the first line of the text.',
-  },
+export const statusField: PlainInputField = {
+  key: 'status',
+  label: 'Action',
+  required: true,
+  default: 'draft',
+  choices: [
+    { value: 'draft', label: 'Save as draft', sample: 'draft' },
+    { value: 'scheduled', label: 'Schedule', sample: 'scheduled' },
+    { value: 'publishing', label: 'Publish now', sample: 'publishing' },
+  ],
+  altersDynamicFields: true,
 };
 
-const META_KEYS = ['board_id', 'channel_id', 'privacy_level', 'title'] as const;
+const scheduleModeField: PlainInputField = {
+  key: 'schedule_mode',
+  label: 'When',
+  required: true,
+  default: 'date',
+  choices: [
+    { value: 'date', label: 'At a date and time', sample: 'date' },
+    { value: 'queue', label: "Add to the channel's queue", sample: 'queue' },
+  ],
+  altersDynamicFields: true,
+};
+
+const queueField: PlainInputField = {
+  key: 'queue',
+  label: 'Queue Position',
+  required: true,
+  default: 'next',
+  choices: [
+    { value: 'next', label: 'Next free posting time', sample: 'next' },
+    { value: 'top', label: 'Top of the queue', sample: 'top' },
+  ],
+  helpText: 'The channel needs posting times set in TryPost.',
+};
+
+const scheduledAtField: PlainInputField = { key: 'scheduled_at', label: 'Scheduled At', type: 'datetime', required: true };
+
+export const isScheduled = (input: PostInput): boolean => input.status === 'scheduled';
+
+export const isQueued = (input: PostInput): boolean => isScheduled(input) && input.schedule_mode === 'queue';
+
+export const scheduleFields = (_z: ZObject, bundle: Bundle<PostInput>): PlainInputField[] => {
+  if (!isScheduled(bundle.inputData)) {
+    return [];
+  }
+
+  if (isQueued(bundle.inputData)) {
+    return [scheduleModeField, queueField];
+  }
+
+  return [scheduleModeField, scheduledAtField];
+};
+
+type NetworkField = PlainInputField & { key: NetworkMetaKey };
+
+type NetworkMetaKey = 'board_id' | 'channel_id' | 'privacy_level' | 'title';
+
+const NETWORK_FIELDS: Partial<Record<Platform, NetworkField>> = {
+  pinterest: { key: 'board_id', label: 'Pinterest Board', required: true, dynamic: 'pinterest_board_list.id.name' },
+  discord: { key: 'channel_id', label: 'Discord Channel', required: true, dynamic: 'discord_channel_list.id.name' },
+  tiktok: { key: 'privacy_level', label: 'TikTok Privacy', required: true, dynamic: 'tiktok_privacy_list.id.name' },
+  youtube: { key: 'title', label: 'YouTube Title', helpText: 'Defaults to the first line of the text.' },
+};
+
+const NETWORK_META_KEYS = Object.values(NETWORK_FIELDS).map((field) => field.key);
 
 export const networkFields = async (z: ZObject, bundle: Bundle<ChannelInput>): Promise<PlainInputField[]> => {
-  const account = await findAccount(z, bundle.inputData.social_account_id);
-  const field = account?.platform ? NETWORK_FIELDS[account.platform] : undefined;
+  const platform = (await findAccount(z, bundle.inputData.social_account_id))?.platform;
+  const field = filled(platform) ? NETWORK_FIELDS[platform] : undefined;
 
-  return field ? [field] : [];
+  return filled(field) ? [field] : [];
+};
+
+const isJsonObject = (value: unknown): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const parseJson = (json: string): unknown => {
+  try {
+    return JSON.parse(json);
+  } catch {
+    return undefined;
+  }
 };
 
 const parseMetaJson = (z: ZObject, json: string | undefined): JsonObject => {
-  if (!json) {
+  if (!filled(json)) {
     return {};
   }
 
-  let parsed: unknown;
+  const parsed = parseJson(json);
 
-  try {
-    parsed = JSON.parse(json);
-  } catch {
-    throw new z.errors.Error('Network settings must be a JSON object.', 'InvalidData', 400);
+  if (!isJsonObject(parsed)) {
+    throw invalidData(z, 'Network settings must be a JSON object.');
   }
 
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new z.errors.Error('Network settings must be a JSON object.', 'InvalidData', 400);
-  }
-
-  return parsed as JsonObject;
+  return parsed;
 };
 
-export const buildMeta = (z: ZObject, inputData: PostInput): JsonObject | undefined => {
-  const meta = parseMetaJson(z, inputData.meta_json);
+export const buildMeta = (z: ZObject, input: PostInput): JsonObject | undefined => {
+  const meta = parseMetaJson(z, input.meta_json);
 
-  for (const key of META_KEYS) {
-    if (inputData[key]) {
-      meta[key] = inputData[key];
+  for (const key of NETWORK_META_KEYS) {
+    if (filled(input[key])) {
+      meta[key] = input[key];
     }
   }
 
-  return Object.keys(meta).length > 0 ? meta : undefined;
+  return filled(Object.keys(meta)) ? meta : undefined;
 };

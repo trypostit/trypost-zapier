@@ -3,7 +3,7 @@ import zapier, { defineApp } from 'zapier-platform-core';
 import packageJson from '../package.json' with { type: 'json' };
 
 import authentication from '@/authentication.js';
-import { befores, afters } from '@/middleware.js';
+import { addAuthHeaders, handleErrors } from '@/middleware.js';
 import { dropdowns } from '@/dropdowns/index.js';
 import { hookTriggers } from '@/triggers/hooks.js';
 import { pollingTriggers } from '@/triggers/polling.js';
@@ -21,11 +21,11 @@ export default defineApp({
   version: packageJson.version,
   platformVersion: zapier.version,
 
-  flags: { cleanInputData: false },
+  flags: { cleanInputData: false, skipThrowForStatus: true },
 
   authentication,
-  beforeRequest: [...befores],
-  afterResponse: [...afters],
+  beforeRequest: [addAuthHeaders],
+  afterResponse: [handleErrors],
 
   triggers: byKey([...hookTriggers, ...pollingTriggers, ...dropdowns]),
 

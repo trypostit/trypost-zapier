@@ -7,19 +7,19 @@ A public [Zapier](https://zapier.com) integration for TryPost Cloud, built with 
 ```
 src/
   index.ts            app definition: auth, middleware, triggers, creates, searches
-  constants.ts        apiUrl()
+  request.ts          apiUrl(), request(), fetchPage(), fetchAllPages()
   authentication.ts   API key auth (custom), tested with GET /workspace
-  middleware.ts       Bearer header; TryPost errors → Zapier errors (401, 402, 403, 422, 429)
-  normalize.ts        one output shape per record (post, idea, account, label)
-  fields.ts           shared input fields, fetchAllPages(), buildMeta(), filled()
+  middleware.ts       Bearer header; TryPost errors → Zapier errors
+  normalize.ts        one output shape per record (post, idea, account, label, note, metrics, analytics)
+  fields.ts           shared input fields, filled() / present(), toUtc(), buildMeta()
   bundle.ts           withInput(): hands a perform its typed inputData
-  samples.ts          sample data, built by the normalizers
+  samples.ts          every sample, built by the normalizers
   dropdowns/          hidden triggers behind dynamic dropdowns
   triggers/           instant (REST hook) and polling triggers
   creates/            actions
   searches/           searches and Find or Create
-  types/              one file per module (api, post, idea, note, socialAccount, label, webhook, analytics, dropdown, workspace)
-  test/               Vitest tests (*.test.ts), one file per area, fixtures in test/fixtures
+  types/              one file per module (api, post, idea, note, socialAccount, label, webhook, analytics, dropdown, workspace, test)
+  test/               Vitest tests (*.test.ts), one file per area, typed fixtures in test/fixtures
 ```
 
 ## Rules
@@ -27,20 +27,23 @@ src/
 - **Imports go through the `@/` alias** (`import { filled } from '@/fields.js'`), never a relative path (`./`, `../`), even for a sibling file. `@/` is `src/` (`tsconfig.json` `paths`, `vitest.config.ts` `resolve.alias`); `tsc-alias` rewrites it in `dist` after `tsc`, so Zapier runs plain relative imports. Keep the `.js` extension (ES modules). The one exception is `package.json`, which sits outside `src`.
 - **English only.** Code, comments, copy, commit messages, test data and sample names are English (sample people are `Jane Cooper`, never a Portuguese name or word). Nothing in the repository is in Portuguese.
 - **Everything is typed, tests included.** No `any`, no implicit `any` (`strict`, `noImplicitAny`), no unused locals or parameters. `npm test` runs `tsc -p tsconfig.typecheck.json` over `src` and the tests before Vitest, so a type error fails the suite and CI.
-  - API responses are read through their type (`response.data as ApiPost`, `Paginated<ApiIdea>`), never an inline shape. Request bodies are built as their type (`const body: ApprovePostRequestBody = …`) and the tests check them with the same type (`.post('/posts', (body: PostRequestBody) => …)`).
-  - Every `perform` is wrapped in `withInput(...)` and takes `Bundle<XInput>`, the input type of that operation in `src/types`; Zapier types `bundle.inputData` loosely, and `withInput` is the one place it is narrowed. Hook data read from the bundle (`subscribeData`) goes through its own typed reader.
+  - Every API call goes through `request<T>()`, `fetchPage<T>()` or `fetchAllPages<T>()` in `request.ts`, the one place a response gets its type; never `z.request(...).data as X` in an operation. Request bodies are built as their type (`const body: ApprovePostRequestBody = …`, or a function returning it), and the tests match them with the same type (`.post('/posts', { … } satisfies PostRequestBody)`).
+  - Types say what the API really sends: a field TryPost leaves out of some answers is optional (`labels?`), a field it always sends is not, and the normalizer reads it without `??`. An input that Zapier can send empty is `Blankable<T>`.
+  - Every `perform` that reads `inputData` is wrapped in `withInput(...)` and takes `Bundle<XInput>`, the input type of that operation in `src/types`; Zapier types `bundle.inputData` loosely, and `withInput` is the one place it is narrowed. Hook data read from the bundle (`subscribeData`, the raw delivery) goes through its own typed reader.
   - Field lists end with `satisfies InputField[]`, never `as InputField[]`; samples use `satisfies` or a typed normalizer.
-  - Test fixtures are annotated with their API type (`restPost: ApiPost`), and tests call an operation through its export (`approvePost.operation.perform`), not `App.creates.approve_post`.
+  - Test fixtures are annotated with their API type (`restPost: ApiPost`), lists are built with `page()` from `src/test/helpers.ts`, and tests call an operation through its export (`approvePost.operation.perform`), not `App.creates.approve_post`.
+  - Every mocked request must be made: `helpers.ts` fails a test that leaves one unused, so a test never needs its own `scope.isDone()`.
 - **Types live in `src/types/`, one file per module** (`post.ts`, `idea.ts`, `socialAccount.ts`, …, and `api.ts` for what every request shares: `JsonObject`, `Paginated<T>`, `ErrorBody`, `TryPostRequest`). Each module holds the API shape (`ApiPost`), the output shape (`Post`), the operation inputs (`PostInput`) and the request bodies (`PostRequestBody`). Never declare a type in another file, and never cast a response to an inline shape (`as { data: … }`): name it in its module's file and import it with `import type … from '@/types/<module>.js'`. A new module gets its own file.
 - **TDD.** Every behaviour change starts with a failing test in `src/test`, run and seen failing, then the code. HTTP is mocked with `nock` through `api()` in `src/test/helpers.ts`, which also fails any unmocked request.
 - **The API contract is `openapi.json`** in [trypostit/trypost-docs](https://github.com/trypostit/trypost-docs) (docs.trypost.it/api-reference). Check paths, bodies and response shapes there before calling an endpoint; never guess them.
 - **TryPost Cloud only.** Requests go to `apiUrl(path)`. `TRYPOST_API_URL` overrides the base for tests and `invoke` only; never add an auth field for it.
 - **Lists:** paged lists return `{ data, links, meta }`. Page with `page` and stop at `meta.last_page` (`fetchAllPages`); never follow `links.next` (it drops the filters). Array params go as `'channels[]': ids`.
-- **Output shape:** everything that returns a post, idea, account or label goes through its normalizer in `normalize.ts`, so webhooks and REST answers look the same. Dates are ISO 8601 UTC (`toIso`); times sent to TryPost go through `toUtc`.
-- **Samples match live output.** A trigger, action or search's `sample` is built from its normalizer; `src/test/app.test.ts` checks every operation has one.
+- **Output shape:** everything an operation returns from TryPost goes through its normalizer in `normalize.ts`, so webhooks and REST answers look the same. Dates are ISO 8601 UTC (`toIso`); times sent to TryPost go through `toUtc(z, value)`, which refuses a date it cannot read with `InvalidData`.
+- **Samples match live output.** Every `sample` lives in `samples.ts`, built from an API-shaped record by the operation's normalizer; `src/test/app.test.ts` checks every operation has one.
+- **Polling dedupe:** a polling trigger whose records can come back as new (a post sent for approval again) keeps the real `id` and names its dedupe key with `primary` `outputFields`, never a composite `id`: actions take that id.
 - **Instant triggers are REST hooks** (subscribe, unsubscribe, perform, performList), never static hooks. `perform` checks the `X-Webhook-Signature` HMAC over the raw body and the event `type` before returning anything.
-- **Errors:** never throw a generic error from an HTTP status; `middleware.ts` owns that (a 401 is `ExpiredAuthError`, so Zapier asks the user to reconnect). A request that must accept a status passes `allowStatuses` (unsubscribe accepts 404). Input mistakes caught before a request throw `z.errors.Error(message, 'InvalidData', 400)`.
-- **Empty input is unset.** `flags.cleanInputData` is off, so an empty field arrives as `''` and an empty list item as `['']`; check a value with `filled()`, read a list with `filledList()`, and send only filled values.
+- **Errors:** never throw a generic error from an HTTP status; `middleware.ts` owns that (`flags.skipThrowForStatus` hands it every status). A 401 is `ExpiredAuthError`, so Zapier asks the user to reconnect; other errors show TryPost's own message, with each field for a 422. A 429 is Zapier's own `ThrottledError` (it runs before `afterResponse`) and waits for `Retry-After`. A request that must accept a status passes `allowStatuses` (unsubscribe accepts 404). Input mistakes caught before a request throw `invalidData(z, message)`.
+- **Empty input is unset.** `flags.cleanInputData` is off, so an empty field arrives as `''` and an empty list item as `['']`. Check a value with `filled()`; build a body or query with `present()` / `presentList()`, which turn an empty value into `undefined` (JSON leaves it out, and `request()` drops it from the query). A search whose input is empty finds nothing.
 - **ID fields have a dropdown** (`dynamic`) and a `search` link, as Zapier's checks ask.
 - **Copy** (labels, descriptions, help text) is English, written for the person building the Zap, and uses the names TryPost shows on screen.
 

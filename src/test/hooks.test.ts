@@ -2,147 +2,174 @@ import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import { normalizePost } from '@/normalize.js';
-import { webhookPost } from '@/test/fixtures/posts.js';
-import { api, appTester, bundleWith } from '@/test/helpers.js';
-import { hookTriggers, postDeleted, postPublished, postUnscheduled } from '@/triggers/hooks.js';
+import { restPost, webhookPost } from '@/test/fixtures/api.js';
+import { api, appTester, bundleWith, page } from '@/test/helpers.js';
+import { hookTriggers, postDeleted, postHookTriggers, postPublished } from '@/triggers/hooks.js';
+import type { JsonObject } from '@/types/api.js';
+import type { ApiWebhook, WebhookDelivery, WebhookEvent, WebhookRequestBody } from '@/types/webhook.js';
+import type { Workspace } from '@/types/workspace.js';
 
 const SECRET = 's3cret';
-const sign = (content: string) => createHmac('sha256', SECRET).update(content).digest('hex');
 
-const delivery = (content: string, signature: string | null, inputData: Record<string, unknown> = {}) =>
+const sign = (content: string): string => createHmac('sha256', SECRET).update(content).digest('hex');
+
+const deliveryOf = <T>(type: WebhookDelivery<T>['type'], data: T): string => JSON.stringify({ id: 'evt1', type, data, created_at: '2026-12-10T15:00:05+00:00' });
+
+const delivery = (content: string, signature: string | null, inputData: JsonObject = {}, secret: string | null = SECRET) =>
   bundleWith(inputData, {
-    subscribeData: { id: 'wh1', signing_secret: SECRET },
-    cleanedRequest: JSON.parse(content),
-    rawRequest: {
-      content,
-      headers: signature === null ? {} : { 'Http-X-Webhook-Signature': signature },
-    },
+    subscribeData: secret === null ? { id: 'wh1' } : { id: 'wh1', signing_secret: secret },
+    rawRequest: { content, headers: signature === null ? {} : { 'Http-X-Webhook-Signature': signature } },
   });
 
-const publishedContent = JSON.stringify({
-  id: 'evt1',
-  type: 'post.published',
-  data: webhookPost,
-  created_at: '2026-12-10T15:00:05+00:00',
+const webhook = (event: WebhookEvent): ApiWebhook => ({ id: 'wh1', endpoint: 'https://hooks.zapier.com/abc', events: [event], status: 'active', signing_secret: SECRET });
+
+const EVENTS: Record<string, WebhookEvent> = {
+  post_created: 'post.created',
+  post_scheduled: 'post.scheduled',
+  post_unscheduled: 'post.unscheduled',
+  post_published: 'post.published',
+  post_failed: 'post.failed',
+  post_deleted: 'post.deleted',
+  post_deleted_on_network: 'post.deleted_on_network',
+  post_restored: 'post.restored',
+};
+
+const published = postPublished.operation;
+
+const publishedContent = deliveryOf('post.published', webhookPost);
+
+describe('every instant trigger', () => {
+  it('has one trigger per post event', () => {
+    expect(Object.fromEntries(hookTriggers.map((trigger) => [trigger.key, trigger.operation.type]))).toEqual(
+      Object.fromEntries(Object.keys(EVENTS).map((key) => [key, 'hook'])),
+    );
+  });
+
+  it.each(postHookTriggers.map((trigger) => [trigger.key, trigger] as const))('%s subscribes to its own event and accepts only it', async (key, trigger) => {
+    const event = EVENTS[key] as WebhookEvent;
+    const other: WebhookEvent = event === 'post.failed' ? 'post.created' : 'post.failed';
+
+    api()
+      .post('/webhooks', { endpoint: 'https://hooks.zapier.com/abc', events: [event] } satisfies WebhookRequestBody)
+      .reply(201, webhook(event));
+
+    expect(await appTester(trigger.operation.performSubscribe, bundleWith({}, { targetUrl: 'https://hooks.zapier.com/abc' }))).toEqual(webhook(event));
+
+    const own = deliveryOf(event, webhookPost);
+    const foreign = deliveryOf(other, webhookPost);
+
+    expect(await appTester(trigger.operation.perform, delivery(own, sign(own)))).toHaveLength(1);
+    expect(await appTester(trigger.operation.perform, delivery(foreign, sign(foreign)))).toEqual([]);
+  });
 });
 
-const published = () => postPublished.operation;
+describe('unsubscribe', () => {
+  it('deletes the webhook', async () => {
+    api().delete('/webhooks/wh1').reply(204);
 
-const listPage = (data: unknown[]) => ({ data, links: {}, meta: { current_page: 1, last_page: 1 } });
-
-describe('instant triggers', () => {
-  it('subscribe creates a webhook for the one event', async () => {
-    api()
-      .post('/webhooks', { endpoint: 'https://hooks.zapier.com/abc', events: ['post.published'] })
-      .reply(201, { id: 'wh1', signing_secret: SECRET });
-
-    const result = await appTester(published().performSubscribe, bundleWith({}, { targetUrl: 'https://hooks.zapier.com/abc' }));
-
-    expect(result).toMatchObject({ id: 'wh1', signing_secret: SECRET });
+    expect(await appTester(published.performUnsubscribe, bundleWith({}, { subscribeData: { id: 'wh1' } }))).toEqual({ id: 'wh1', status: 204 });
   });
 
-  it('unsubscribe deletes the webhook', async () => {
-    const scope = api().delete('/webhooks/wh1').reply(204);
-
-    await appTester(published().performUnsubscribe, bundleWith({}, { subscribeData: { id: 'wh1' } }));
-
-    expect(scope.isDone()).toBe(true);
-  });
-
-  it('unsubscribe treats 404 as done', async () => {
+  it('treats a webhook already gone as done', async () => {
     api().delete('/webhooks/wh1').reply(404, { message: 'Not found.' });
 
-    await expect(
-      appTester(published().performUnsubscribe, bundleWith({}, { subscribeData: { id: 'wh1' } })),
-    ).resolves.toBeDefined();
+    expect(await appTester(published.performUnsubscribe, bundleWith({}, { subscribeData: { id: 'wh1' } }))).toEqual({ id: 'wh1', status: 404 });
   });
 
-  it('perform returns the normalized post when the signature matches', async () => {
-    const result = await appTester(published().perform, delivery(publishedContent, sign(publishedContent)));
+  it('reports any other failure', async () => {
+    api().delete('/webhooks/wh1').reply(500, { message: 'Server Error' });
 
-    expect(result).toEqual([normalizePost(webhookPost)]);
+    await expect(appTester(published.performUnsubscribe, bundleWith({}, { subscribeData: { id: 'wh1' } }))).rejects.toThrow(/Server Error/);
+  });
+});
+
+describe('a delivery', () => {
+  it('returns the normalized post when the signature matches', async () => {
+    expect(await appTester(published.perform, delivery(publishedContent, sign(publishedContent)))).toEqual([normalizePost(webhookPost)]);
   });
 
-  it('perform drops a delivery with a wrong signature', async () => {
-    expect(await appTester(published().perform, delivery(publishedContent, sign('other')))).toEqual([]);
+  it('verifies the raw bytes', async () => {
+    const content = publishedContent.replace('Launch day &amp; more', 'R\\u00e9sum\\u00e9');
+
+    const [post] = await appTester(published.perform, delivery(content, sign(content)));
+
+    expect(post?.content).toBe('<p>Résumé</p><p>See you</p>');
   });
 
-  it('perform drops a delivery without a signature', async () => {
-    expect(await appTester(published().perform, delivery(publishedContent, null))).toEqual([]);
+  it.each([
+    ['a wrong signature', sign('other')],
+    ['a signature of another length', 'abc'],
+    ['no signature', null],
+  ])('is dropped with %s', async (_case, signature) => {
+    expect(await appTester(published.perform, delivery(publishedContent, signature))).toEqual([]);
   });
 
-  it('perform verifies the raw bytes', async () => {
-    const content =
-      '{"id":"evt2","type":"post.published","data":{"id":"p9","content":"R\\u00e9sum\\u00e9 https:\\/\\/x.com","labels":[]},"created_at":"2026-12-10T15:00:05+00:00"}';
-
-    const result = await appTester(published().perform, delivery(content, sign(content)));
-
-    expect(result).toHaveLength(1);
-    expect(result[0]).toMatchObject({ id: 'p9', content: 'Résumé https://x.com' });
+  it('is dropped when the subscription has no secret', async () => {
+    expect(await appTester(published.perform, delivery(publishedContent, sign(publishedContent), {}, null))).toEqual([]);
   });
 
-  it("perform drops TryPost's test ping", async () => {
-    const content = JSON.stringify({ type: 'webhook.test', data: {}, created_at: '2026-12-10T15:00:05+00:00' });
-
-    expect(await appTester(published().perform, delivery(content, sign(content)))).toEqual([]);
+  it('is dropped when the signed body is not JSON', async () => {
+    expect(await appTester(published.perform, delivery('not json', sign('not json')))).toEqual([]);
   });
 
-  it('perform drops a post from another channel when a channel is chosen', async () => {
-    const result = await appTester(
-      published().perform,
-      delivery(publishedContent, sign(publishedContent), { social_account_id: 'other' }),
-    );
+  it("is dropped when it is TryPost's test ping", async () => {
+    const content = deliveryOf('webhook.test', {});
 
-    expect(result).toEqual([]);
+    expect(await appTester(published.perform, delivery(content, sign(content)))).toEqual([]);
   });
 
-  it('perform keeps a post from the chosen channel', async () => {
-    const result = await appTester(
-      published().perform,
-      delivery(publishedContent, sign(publishedContent), { social_account_id: 'a1' }),
-    );
-
-    expect(result).toHaveLength(1);
+  it('is dropped when it is from another channel than the one chosen', async () => {
+    expect(await appTester(published.perform, delivery(publishedContent, sign(publishedContent), { social_account_id: 'other' }))).toEqual([]);
   });
 
-  it('performList lists published posts', async () => {
-    api().get('/posts').query({ status: 'published' }).reply(200, listPage([webhookPost]));
+  it('is kept when it is from the channel chosen', async () => {
+    expect(await appTester(published.perform, delivery(publishedContent, sign(publishedContent), { social_account_id: 'a1' }))).toEqual([
+      normalizePost(webhookPost),
+    ]);
+  });
+});
 
-    const result = await appTester(published().performList, bundleWith({}));
+describe('the test pull', () => {
+  it("lists the latest posts of the trigger's status", async () => {
+    api().get('/posts').query({ status: 'published' }).reply(200, page([restPost]));
 
-    expect(result).toEqual([normalizePost(webhookPost)]);
+    expect(await appTester(published.performList, bundleWith({}))).toEqual([normalizePost(restPost)]);
   });
 
-  it('post_unscheduled performList lists the latest posts', async () => {
-    api().get('/posts').reply(200, listPage([webhookPost]));
+  it('keeps to the channel chosen', async () => {
+    api().get('/posts').query({ status: 'published', 'channels[]': 'a2' }).reply(200, page([restPost]));
 
-    const result = await appTester(postUnscheduled.operation.performList, bundleWith({}));
+    expect(await appTester(published.performList, bundleWith({ social_account_id: 'a2' }))).toEqual([normalizePost(restPost)]);
+  });
+});
 
-    expect(result).toHaveLength(1);
+describe('Post Deleted', () => {
+  it('subscribes to post.deleted', async () => {
+    api()
+      .post('/webhooks', { endpoint: 'https://hooks.zapier.com/abc', events: ['post.deleted'] } satisfies WebhookRequestBody)
+      .reply(201, webhook('post.deleted'));
+
+    expect(await appTester(postDeleted.operation.performSubscribe, bundleWith({}, { targetUrl: 'https://hooks.zapier.com/abc' }))).toEqual(webhook('post.deleted'));
   });
 
-  it('post_deleted returns id and workspace_id', async () => {
-    const content = JSON.stringify({ id: 'evt3', type: 'post.deleted', data: { id: 'p1', workspace_id: 'w1' } });
+  it('drops a delivery of another event', async () => {
+    const content = deliveryOf('post.published', { id: 'p1', workspace_id: 'w1' });
 
-    const result = await appTester(postDeleted.operation.perform, delivery(content, sign(content)));
-
-    expect(result).toEqual([{ id: 'p1', workspace_id: 'w1' }]);
-    expect(postDeleted.operation.sample).toEqual({ id: expect.any(String), workspace_id: expect.any(String) });
+    expect(await appTester(postDeleted.operation.perform, delivery(content, sign(content)))).toEqual([]);
   });
 
-  it('every post event has its trigger', () => {
-    expect(hookTriggers.map((trigger) => trigger.key).sort()).toEqual(
-      [
-        'post_created',
-        'post_scheduled',
-        'post_unscheduled',
-        'post_published',
-        'post_failed',
-        'post_deleted',
-        'post_deleted_on_network',
-        'post_restored',
-      ].sort(),
-    );
-    expect(hookTriggers.every((trigger) => trigger.operation.type === 'hook')).toBe(true);
+  it('returns the id and workspace of a delivery', async () => {
+    const content = deliveryOf('post.deleted', { id: 'p1', workspace_id: 'w1' });
+
+    expect(await appTester(postDeleted.operation.perform, delivery(content, sign(content)))).toEqual([{ id: 'p1', workspace_id: 'w1' }]);
+  });
+
+  it('pulls the latest posts with the real workspace id', async () => {
+    api().get('/posts').reply(200, page([restPost]));
+    api()
+      .get('/workspace')
+      .reply(200, { id: 'w9', name: 'Acme' } satisfies Workspace);
+
+    expect(await appTester(postDeleted.operation.performList, bundleWith({}))).toEqual([{ id: 'p2', workspace_id: 'w9' }]);
   });
 });

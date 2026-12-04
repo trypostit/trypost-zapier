@@ -1,11 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
-import { api, appTester, bundleWith, rejectionOf } from '@/test/helpers.js';
 import authentication from '@/authentication.js';
+import { api, appTester, bundleWith, rejectionOf } from '@/test/helpers.js';
 
 const callApi = () => appTester(authentication.test, bundleWith({}));
 
+const errorOf = async (): Promise<{ name: string; body: { message: string; code: string; status: number } }> => {
+  const error = await rejectionOf(callApi());
+
+  return { name: error.name, body: JSON.parse(error.message) };
+};
+
 describe('error handling', () => {
+  it('sends the API key and asks for JSON', async () => {
+    api().get('/workspace').reply(200, { id: 'w1', name: 'Acme' });
+
+    await callApi();
+  });
+
   it('401 marks the connection expired so Zapier asks to reconnect', async () => {
     api().get('/workspace').reply(401, { message: 'Unauthenticated.' });
 
@@ -16,18 +28,32 @@ describe('error handling', () => {
   });
 
   it('402 says the workspace has no active subscription', async () => {
-    api().get('/workspace').reply(402, { message: 'Payment required.' });
+    api().get('/workspace').reply(402, { message: 'Active subscription required.' });
 
-    await expect(callApi()).rejects.toThrow(/subscription/);
+    expect(await errorOf()).toEqual({
+      name: 'AppError',
+      body: { message: expect.stringContaining('no active subscription'), code: 'TryPostError', status: 402 },
+    });
   });
 
-  it("403 says the key's user must be a workspace admin", async () => {
-    api().get('/workspace').reply(403, { message: 'Forbidden.' });
+  it("403 shows TryPost's own reason", async () => {
+    api().get('/workspace').reply(403, { message: 'This account has been suspended.' });
 
-    await expect(callApi()).rejects.toThrow(/admin/);
+    expect(await errorOf()).toEqual({ name: 'AppError', body: { message: 'This account has been suspended.', code: 'TryPostError', status: 403 } });
   });
 
-  it('429 throws ThrottledError with Retry-After', async () => {
+  it('422 lists the message and every field error', async () => {
+    api()
+      .get('/workspace')
+      .reply(422, { message: 'The given data was invalid.', errors: { content: ['Too long.'], scheduled_at: ['Must be in the future.'] } });
+
+    expect(await errorOf()).toEqual({
+      name: 'AppError',
+      body: { message: 'The given data was invalid.\ncontent: Too long.\nscheduled_at: Must be in the future.', code: 'ValidationError', status: 422 },
+    });
+  });
+
+  it('429 waits as long as Retry-After says', async () => {
     api().get('/workspace').reply(429, { message: 'Too Many Attempts.' }, { 'Retry-After': '17' });
 
     const error = await rejectionOf(callApi());
@@ -36,23 +62,15 @@ describe('error handling', () => {
     expect(JSON.parse(error.message)).toMatchObject({ delay: 17 });
   });
 
-  it('422 lists every field error', async () => {
-    api()
-      .get('/workspace')
-      .reply(422, {
-        message: 'The given data was invalid.',
-        errors: { content: ['Too long.'], scheduled_at: ['Must be in the future.'] },
-      });
+  it('a 404 uses the body message', async () => {
+    api().get('/workspace').reply(404, { message: 'Post not found.' });
 
-    const error = await rejectionOf(callApi());
-
-    expect(error.message).toContain('content: Too long.');
-    expect(error.message).toContain('scheduled_at: Must be in the future.');
+    expect((await errorOf()).body).toEqual({ message: 'Post not found.', code: 'TryPostError', status: 404 });
   });
 
-  it('other 4xx/5xx use the body message', async () => {
-    api().get('/workspace').reply(500, { message: 'Server Error' });
+  it('a 5xx without JSON names the status', async () => {
+    api().get('/workspace').reply(502, '<html>Bad Gateway</html>');
 
-    await expect(callApi()).rejects.toThrow(/Server Error/);
+    expect((await errorOf()).body).toEqual({ message: 'TryPost answered with status 502.', code: 'TryPostError', status: 502 });
   });
 });

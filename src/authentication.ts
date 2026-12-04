@@ -1,13 +1,9 @@
 import type { Authentication, Bundle, ZObject } from 'zapier-platform-core';
 
-import { apiUrl } from '@/constants.js';
+import { request } from '@/request.js';
 import type { Workspace } from '@/types/workspace.js';
 
-const test = async (z: ZObject, _bundle: Bundle): Promise<Workspace> => {
-  const response = await z.request({ url: apiUrl('/workspace') });
-
-  return response.data as Workspace;
-};
+const test = (z: ZObject, _bundle: Bundle): Promise<Workspace> => request<Workspace>(z, '/workspace');
 
 export default {
   type: 'custom',

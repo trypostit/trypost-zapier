@@ -2,16 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import packageJson from '../../package.json' with { type: 'json' };
 import { App } from '@/test/helpers.js';
+import type { OperationDefinition } from '@/types/test.js';
 
-type Operation = { key: string; display: { label: string; description: string; hidden?: boolean }; operation: { sample?: object } };
-
-const operations = (): Operation[] => [
+const operations = (): OperationDefinition[] => [
   ...Object.values(App.triggers ?? {}),
   ...Object.values(App.creates ?? {}),
   ...Object.values(App.searches ?? {}),
 ];
 
-const isVisible = (operation: Operation): boolean => operation.display.hidden !== true;
+const isVisible = (operation: OperationDefinition): boolean => operation.display.hidden !== true;
 
 describe('app definition', () => {
   it('every trigger, create and search has sample data', () => {
@@ -23,7 +22,7 @@ describe('app definition', () => {
   it('every visible operation has a label and a description', () => {
     for (const operation of operations().filter(isVisible)) {
       expect(operation.display.label, operation.key).toBeTruthy();
-      expect(operation.display.description.length, operation.key).toBeGreaterThan(20);
+      expect(operation.display.description?.length, operation.key).toBeGreaterThan(20);
     }
   });
 
@@ -32,18 +31,16 @@ describe('app definition', () => {
     expect(packageJson.description.length).toBeLessThanOrEqual(140);
   });
 
-  it('no trigger is a static hook', () => {
-    for (const trigger of Object.values(App.triggers ?? {})) {
-      if ('type' in trigger.operation) {
-        expect(trigger.operation.performSubscribe, trigger.key).toBeTypeOf('function');
-        expect(trigger.operation.performUnsubscribe, trigger.key).toBeTypeOf('function');
-        expect(trigger.operation.performList, trigger.key).toBeTypeOf('function');
-      }
+  it('every instant trigger is a REST hook', () => {
+    for (const trigger of operations().filter((operation) => operation.operation.type === 'hook')) {
+      expect(trigger.operation.performSubscribe, trigger.key).toBeTypeOf('function');
+      expect(trigger.operation.performUnsubscribe, trigger.key).toBeTypeOf('function');
+      expect(trigger.operation.performList, trigger.key).toBeTypeOf('function');
     }
   });
 
   it('has the full scope of the design', () => {
-    const visible = (group: Record<string, Operation> = {}): number => Object.values(group).filter(isVisible).length;
+    const visible = (group: Record<string, OperationDefinition> = {}): number => Object.values(group).filter(isVisible).length;
 
     expect(visible(App.triggers)).toBe(11);
     expect(visible(App.creates)).toBe(15);

@@ -35,4 +35,6 @@ export type SocialAccount = {
   timezone: string | null;
 };
 
+export type ChannelInput = { social_account_id?: string };
+
 export type FindSocialAccountInput = { name: string };

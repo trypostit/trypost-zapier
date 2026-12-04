@@ -1,8 +1,10 @@
-import type { Deleted, JsonObject, Person } from '@/types/api.js';
+import type { Blankable, JsonObject, Person } from '@/types/api.js';
 import type { ApiLabel, LabelRef } from '@/types/label.js';
-import type { ApiSocialAccount, Platform } from '@/types/socialAccount.js';
+import type { ApiSocialAccount, ChannelInput, Platform } from '@/types/socialAccount.js';
 
 export type PostStatus = 'draft' | 'pending_approval' | 'scheduled' | 'publishing' | 'published' | 'failed';
+
+export type PublishStatus = 'pending' | 'publishing' | 'retrying' | 'pending_review' | 'published' | 'failed' | 'rejected' | 'deleted';
 
 export type ApiPost = {
   id: string;
@@ -14,20 +16,20 @@ export type ApiPost = {
   origin?: 'trypost' | 'network';
   schedule_mode?: 'queue' | 'custom' | null;
   recurrence?: JsonObject | null;
-  media?: JsonObject[] | null;
-  meta?: JsonObject | unknown[] | null;
+  media: JsonObject[] | null;
+  meta: JsonObject | unknown[] | null;
   platform_post_id?: string | null;
-  display_avatar?: string | null;
+  display_avatar: string | null;
   approval_requested_by?: Person | null;
   approved_by?: Person | null;
   approved_at?: string | null;
   status: PostStatus;
-  publish_status: string;
+  publish_status: PublishStatus;
   content: string | null;
   content_type: string | null;
   platform: Platform | null;
   social_account_id?: string | null;
-  social_account: ApiSocialAccount | null;
+  social_account?: ApiSocialAccount | null;
   display_name: string | null;
   display_username: string | null;
   scheduled_at: string | null;
@@ -35,7 +37,7 @@ export type ApiPost = {
   approval_requested_at?: string | null;
   platform_url: string | null;
   error_message: string | null;
-  labels: ApiLabel[];
+  labels?: ApiLabel[];
   author: Person | null;
   created_at: string;
   updated_at: string;
@@ -43,8 +45,8 @@ export type ApiPost = {
 
 export type Post = {
   id: string;
-  status: PostStatus | null;
-  publish_status: string | null;
+  status: PostStatus;
+  publish_status: PublishStatus;
   content: string;
   content_text: string;
   content_type: string | null;
@@ -63,20 +65,19 @@ export type Post = {
   updated_at: string | null;
 };
 
-export type PostAwaitingApproval = Post & { post_id: string; approval_requested_at: string | null };
+export type PostAwaitingApproval = Post & { approval_requested_at: string | null };
 
-export type DeletedPost = { id: string; workspace_id: string | null };
+export type PostDeletedEvent = { id: string; workspace_id: string };
 
 export type ScheduleMode = 'date' | 'queue';
 
 export type QueuePosition = 'next' | 'top';
 
-export type PostInput = {
-  social_account_id?: string;
+export type PostInput = ChannelInput & {
   content?: string;
-  status?: PostStatus;
-  schedule_mode?: ScheduleMode;
-  queue?: QueuePosition;
+  status?: Blankable<PostStatus>;
+  schedule_mode?: Blankable<ScheduleMode>;
+  queue?: Blankable<QueuePosition>;
   scheduled_at?: string;
   content_type?: string;
   media_urls?: readonly string[];
@@ -88,7 +89,9 @@ export type PostInput = {
   title?: string;
 };
 
-export type UpdatePostInput = PostInput & { post_id: string };
+export type PostIdInput = { post_id: string };
+
+export type UpdatePostInput = PostInput & PostIdInput;
 
 export type PostBatchInput = Omit<PostInput, 'social_account_id'> & { social_account_ids?: readonly string[] };
 
@@ -114,10 +117,7 @@ export type PostBatchResponse = { posts: ApiPost[] };
 
 export type PostBatch = { posts: Post[]; post_ids: string };
 
-export type PostIdInput = { post_id: string };
-
-export type DeletedPostResult = Deleted;
-
+/** Zapier sends a boolean field as a boolean, or as the text of a mapped value. */
 export type ApprovePostInput = PostIdInput & { publish_now?: boolean | string; scheduled_at?: string };
 
 export type ApprovePostRequestBody = { publish_now?: true; scheduled_at?: string };
@@ -132,6 +132,6 @@ export type AttachMediaResponse = { post: ApiPost; attached_count: number; faile
 
 export type AttachedMedia = Post & { attached_count: number; failed_urls: string[]; failures: MediaFailure[] };
 
-export type FindPostInput = { search?: string; status?: PostStatus; social_account_id?: string };
+export type FindPostInput = ChannelInput & { search?: string; status?: Blankable<PostStatus> };
 
-export type PostListParams = { search?: string; status?: PostStatus; 'channels[]'?: string; page?: number };
+export type PostListParams = { search?: string; status?: PostStatus; 'channels[]'?: string };

@@ -1,15 +1,30 @@
 import type { Bundle, InputField, ZObject } from 'zapier-platform-core';
 
-import { apiUrl } from '@/constants.js';
-import { normalizePost, toIso } from '@/normalize.js';
-import { postSample } from '@/samples.js';
-import { toUtc } from '@/creates/post.js';
-import { postIdField } from '@/creates/postEdits.js';
+import { filled, invalidData, postIdField, toUtc } from '@/fields.js';
+import { normalizeNote, normalizePost } from '@/normalize.js';
+import { request } from '@/request.js';
+import { noteSample, postSample } from '@/samples.js';
 import { withInput } from '@/bundle.js';
 import type { AddNoteInput, ApiPostNote, Note, NoteRequestBody } from '@/types/note.js';
 import type { ApiPost, ApprovePostInput, ApprovePostRequestBody, Post, PostIdInput } from '@/types/post.js';
 
-const isTrue = (value: boolean | string | undefined): boolean => value === true || value === 'true' || value === 'yes';
+const TRUE_VALUES = ['true', 'yes', '1'];
+
+const isTrue = (value: ApprovePostInput['publish_now']): boolean => TRUE_VALUES.includes(String(value ?? '').trim().toLowerCase());
+
+const approveBody = (z: ZObject, input: ApprovePostInput): ApprovePostRequestBody => {
+  const publishNow = isTrue(input.publish_now);
+
+  if (publishNow && filled(input.scheduled_at)) {
+    throw invalidData(z, 'Choose publish now or a new time, not both.');
+  }
+
+  if (publishNow) {
+    return { publish_now: true };
+  }
+
+  return { scheduled_at: toUtc(z, input.scheduled_at) };
+};
 
 export const approvePost = {
   key: 'approve_post',
@@ -22,26 +37,9 @@ export const approvePost = {
       { key: 'scheduled_at', label: 'New Time', type: 'datetime', helpText: 'Leave empty to keep the requested time.' },
     ] satisfies InputField[],
     perform: withInput(async (z: ZObject, bundle: Bundle<ApprovePostInput>): Promise<Post> => {
-      const publishNow = isTrue(bundle.inputData.publish_now);
-      const scheduledAt = bundle.inputData.scheduled_at;
+      const body = approveBody(z, bundle.inputData);
 
-      if (publishNow && scheduledAt) {
-        throw new z.errors.Error('Choose publish now or a new time, not both.', 'InvalidData', 400);
-      }
-
-      const body: ApprovePostRequestBody = {};
-
-      if (publishNow) {
-        body.publish_now = true;
-      }
-
-      if (scheduledAt) {
-        body.scheduled_at = toUtc(scheduledAt);
-      }
-
-      const response = await z.request({ url: apiUrl(`/posts/${bundle.inputData.post_id}/approve`), method: 'POST', body });
-
-      return normalizePost(response.data as ApiPost);
+      return normalizePost(await request<ApiPost>(z, `/posts/${bundle.inputData.post_id}/approve`, { method: 'POST', body }));
     }),
     sample: postSample,
   },
@@ -53,12 +51,10 @@ export const rejectPost = {
   display: { label: 'Reject Post', description: 'Rejects a post waiting for approval; it goes back to draft.' },
   operation: {
     inputFields: [postIdField],
-    perform: withInput(async (z: ZObject, bundle: Bundle<PostIdInput>): Promise<Post> => {
-      const response = await z.request({ url: apiUrl(`/posts/${bundle.inputData.post_id}/reject`), method: 'POST' });
-
-      return normalizePost(response.data as ApiPost);
-    }),
-    sample: { ...postSample, status: 'draft' },
+    perform: withInput(async (z: ZObject, bundle: Bundle<PostIdInput>): Promise<Post> =>
+      normalizePost(await request<ApiPost>(z, `/posts/${bundle.inputData.post_id}/reject`, { method: 'POST' })),
+    ),
+    sample: { ...postSample, status: 'draft' } satisfies Post,
   },
 };
 
@@ -70,17 +66,9 @@ export const addNote = {
     inputFields: [postIdField, { key: 'body', label: 'Note', type: 'text', required: true }] satisfies InputField[],
     perform: withInput(async (z: ZObject, bundle: Bundle<AddNoteInput>): Promise<Note> => {
       const body: NoteRequestBody = { body: bundle.inputData.body };
-      const response = await z.request({ url: apiUrl(`/posts/${bundle.inputData.post_id}/notes`), method: 'POST', body });
-      const note = response.data as ApiPostNote;
 
-      return {
-        id: note.id,
-        post_id: bundle.inputData.post_id,
-        body: note.body,
-        author_name: note.author?.name ?? null,
-        created_at: toIso(note.created_at),
-      };
+      return normalizeNote(await request<ApiPostNote>(z, `/posts/${bundle.inputData.post_id}/notes`, { method: 'POST', body }));
     }),
-    sample: { id: '9a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d', post_id: postSample.id, body: 'Looks good to me.', author_name: 'Jane Cooper', created_at: '2026-12-03T10:00:00.000Z' } satisfies Note,
+    sample: noteSample,
   },
 };

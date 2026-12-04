@@ -1,40 +1,23 @@
 import type { Bundle, InputField, PlainInputField, ZObject } from 'zapier-platform-core';
 
-import { apiUrl } from '@/constants.js';
-import { filled, filledList, labelsField } from '@/fields.js';
+import { invalidData, labelsField, present, presentList } from '@/fields.js';
 import { normalizeIdea, normalizeLabel } from '@/normalize.js';
+import { request } from '@/request.js';
 import { ideaSample, labelSample } from '@/samples.js';
 import { withInput } from '@/bundle.js';
 import type { Deleted } from '@/types/api.js';
-import type { ApiIdea, Idea, IdeaInput, IdeaRequestBody } from '@/types/idea.js';
+import type { ApiIdea, Idea, IdeaIdInput, IdeaInput, IdeaRequestBody, MoveIdeaInput, UpdateIdeaInput } from '@/types/idea.js';
 import type { ApiLabel, CreateLabelInput, Label, LabelRequestBody } from '@/types/label.js';
 
 const DEFAULT_LABEL_COLOR = '#6366F1';
 const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
 
-const ideaBody = (inputData: IdeaInput): IdeaRequestBody => {
-  const body: IdeaRequestBody = {};
-
-  if (filled(inputData.title)) {
-    body.title = inputData.title;
-  }
-
-  if (filled(inputData.body)) {
-    body.body = inputData.body;
-  }
-
-  if (filled(inputData.idea_stage_id)) {
-    body.idea_stage_id = inputData.idea_stage_id;
-  }
-
-  const labelIds = filledList(inputData.label_ids);
-
-  if (filled(labelIds)) {
-    body.label_ids = labelIds;
-  }
-
-  return body;
-};
+const ideaBody = (input: IdeaInput): IdeaRequestBody => ({
+  title: present(input.title),
+  body: present(input.body),
+  idea_stage_id: present(input.idea_stage_id),
+  label_ids: presentList(input.label_ids),
+});
 
 const ideaIdField: PlainInputField = {
   key: 'idea_id',
@@ -47,20 +30,17 @@ const ideaIdField: PlainInputField = {
 
 const stageField: PlainInputField = { key: 'idea_stage_id', label: 'Stage', dynamic: 'idea_stage_list.id.name', helpText: 'Leave empty for Unassigned.' };
 
+const ideaFields = [{ key: 'title', label: 'Title' }, { key: 'body', label: 'Body', type: 'text' }, stageField, labelsField] satisfies InputField[];
+
 const sendIdea = async (z: ZObject, method: 'POST' | 'PUT', path: string, body: IdeaRequestBody): Promise<Idea> =>
-  normalizeIdea((await z.request({ url: apiUrl(path), method, body })).data as ApiIdea);
+  normalizeIdea(await request<ApiIdea>(z, path, { method, body }));
 
 export const createIdea = {
   key: 'create_idea',
   noun: 'Idea',
   display: { label: 'Create Idea', description: 'Adds an idea to the TryPost ideas board.' },
   operation: {
-    inputFields: [
-      { key: 'title', label: 'Title' },
-      { key: 'body', label: 'Body', type: 'text' },
-      stageField,
-      labelsField,
-    ] satisfies InputField[],
+    inputFields: ideaFields,
     perform: withInput((z: ZObject, bundle: Bundle<IdeaInput>) => sendIdea(z, 'POST', '/ideas', ideaBody(bundle.inputData))),
     sample: ideaSample,
   },
@@ -71,8 +51,10 @@ export const updateIdea = {
   noun: 'Idea',
   display: { label: 'Update Idea', description: 'Changes the title, body, stage or labels of an idea. Empty fields are left as they are.' },
   operation: {
-    inputFields: [ideaIdField, { key: 'title', label: 'Title' }, { key: 'body', label: 'Body', type: 'text' }, stageField, labelsField] satisfies InputField[],
-    perform: withInput((z: ZObject, bundle: Bundle<IdeaInput>) => sendIdea(z, 'PUT', `/ideas/${bundle.inputData.idea_id}`, ideaBody(bundle.inputData))),
+    inputFields: [ideaIdField, ...ideaFields] satisfies InputField[],
+    perform: withInput((z: ZObject, bundle: Bundle<UpdateIdeaInput>) =>
+      sendIdea(z, 'PUT', `/ideas/${bundle.inputData.idea_id}`, ideaBody(bundle.inputData)),
+    ),
     sample: ideaSample,
   },
 };
@@ -82,9 +64,10 @@ export const moveIdea = {
   noun: 'Idea',
   display: { label: 'Move Idea to Stage', description: 'Moves an idea to another stage of the ideas board.' },
   operation: {
-    inputFields: [ideaIdField, { ...stageField, required: true }] satisfies InputField[],
-    perform: withInput((z: ZObject, bundle: Bundle<IdeaInput>) =>
-      sendIdea(z, 'PUT', `/ideas/${bundle.inputData.idea_id}`, { idea_stage_id: bundle.inputData.idea_stage_id })),
+    inputFields: [ideaIdField, { ...stageField, required: true, helpText: 'The stage to move the idea to.' }] satisfies InputField[],
+    perform: withInput((z: ZObject, bundle: Bundle<MoveIdeaInput>) =>
+      sendIdea(z, 'PUT', `/ideas/${bundle.inputData.idea_id}`, { idea_stage_id: bundle.inputData.idea_stage_id }),
+    ),
     sample: ideaSample,
   },
 };
@@ -95,8 +78,8 @@ export const deleteIdea = {
   display: { label: 'Delete Idea', description: 'Deletes an idea from TryPost.' },
   operation: {
     inputFields: [ideaIdField],
-    perform: withInput(async (z: ZObject, bundle: Bundle<Required<Pick<IdeaInput, 'idea_id'>>>): Promise<Deleted> => {
-      await z.request({ url: apiUrl(`/ideas/${bundle.inputData.idea_id}`), method: 'DELETE' });
+    perform: withInput(async (z: ZObject, bundle: Bundle<IdeaIdInput>): Promise<Deleted> => {
+      await request<unknown>(z, `/ideas/${bundle.inputData.idea_id}`, { method: 'DELETE' });
 
       return { id: bundle.inputData.idea_id, deleted: true };
     }),
@@ -114,16 +97,15 @@ export const createLabel = {
       { key: 'color', label: 'Color', helpText: `Hex color like ${DEFAULT_LABEL_COLOR}.`, default: DEFAULT_LABEL_COLOR },
     ] satisfies InputField[],
     perform: withInput(async (z: ZObject, bundle: Bundle<CreateLabelInput>): Promise<Label> => {
-      const color = bundle.inputData.color || DEFAULT_LABEL_COLOR;
+      const color = present(bundle.inputData.color) ?? DEFAULT_LABEL_COLOR;
 
       if (!HEX_COLOR.test(color)) {
-        throw new z.errors.Error('Color must be a hex color like #RRGGBB.', 'InvalidData', 400);
+        throw invalidData(z, 'Color must be a hex color like #RRGGBB.');
       }
 
       const body: LabelRequestBody = { name: bundle.inputData.name, color };
-      const response = await z.request({ url: apiUrl('/labels'), method: 'POST', body });
 
-      return normalizeLabel(response.data as ApiLabel);
+      return normalizeLabel(await request<ApiLabel>(z, '/labels', { method: 'POST', body }));
     }),
     sample: labelSample,
   },

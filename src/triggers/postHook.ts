@@ -1,27 +1,22 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import type { Bundle, ZObject } from 'zapier-platform-core';
+import type { Bundle, InputField, ZObject } from 'zapier-platform-core';
 
-import { apiUrl } from '@/constants.js';
-import { channelField } from '@/fields.js';
+import { channelFilterField, filled } from '@/fields.js';
 import { normalizePost } from '@/normalize.js';
+import { apiUrl, fetchPage, request } from '@/request.js';
 import { postSample } from '@/samples.js';
 import { withInput } from '@/bundle.js';
-import type { Paginated, TryPostRequest } from '@/types/api.js';
-import type { ApiPost, Post } from '@/types/post.js';
-import type {
-  ApiWebhook,
-  ChannelFilterInput,
-  HookSubscription,
-  UnsubscribeResult,
-  WebhookDelivery,
-  WebhookEvent,
-  WebhookRequestBody,
-} from '@/types/webhook.js';
+import type { TryPostRequest } from '@/types/api.js';
+import type { ApiPost, Post, PostListParams, PostStatus } from '@/types/post.js';
+import type { ChannelInput } from '@/types/socialAccount.js';
+import type { ApiWebhook, HookSubscription, UnsubscribeResult, WebhookDelivery, WebhookEvent, WebhookRequestBody } from '@/types/webhook.js';
+
+export const PAUSED_WEBHOOK_NOTE = 'If TryPost pauses the webhook after repeated failed deliveries, turn the Zap off and on again.';
 
 const signatureHeader = (headers: Record<string, string> = {}): string | undefined => {
   const key = Object.keys(headers).find((name) => /x-webhook-signature$/i.test(name));
 
-  return key ? headers[key] : undefined;
+  return filled(key) ? headers[key] : undefined;
 };
 
 const subscriptionOf = (bundle: Bundle): HookSubscription | undefined => bundle.subscribeData as HookSubscription | undefined;
@@ -33,75 +28,77 @@ const signatureMatches = (content: string, signature: string, secret: string): b
   return expected.length === received.length && timingSafeEqual(expected, received);
 };
 
-export const verifiedBody = <T>(bundle: Bundle<ChannelFilterInput>): WebhookDelivery<T> | null => {
-  const raw = bundle.rawRequest ?? {};
-  const content = raw.content;
-  const signature = signatureHeader(raw.headers);
+const parseDelivery = <T>(content: string): WebhookDelivery<T> | null => {
+  try {
+    return JSON.parse(content) as WebhookDelivery<T>;
+  } catch {
+    return null;
+  }
+};
+
+export const deliveredData = <T>(bundle: Bundle, event: WebhookEvent): T | null => {
+  const { content, headers } = bundle.rawRequest ?? {};
+  const signature = signatureHeader(headers);
   const secret = subscriptionOf(bundle)?.signing_secret;
 
-  if (typeof content !== 'string' || !signature || !secret || !signatureMatches(content, signature, secret)) {
+  if (typeof content !== 'string' || !filled(signature) || !filled(secret) || !signatureMatches(content, signature, secret)) {
     return null;
   }
 
-  return JSON.parse(content) as WebhookDelivery<T>;
+  const delivery = parseDelivery<T>(content);
+
+  if (delivery?.type !== event) {
+    return null;
+  }
+
+  return delivery.data;
 };
 
-export const subscribeHook = (event: WebhookEvent) => async (z: ZObject, bundle: Bundle): Promise<ApiWebhook> => {
-  const body: WebhookRequestBody = { endpoint: bundle.targetUrl ?? '', events: [event] };
-  const response = await z.request({ url: apiUrl('/webhooks'), method: 'POST', body });
+export const subscribeHook =
+  (event: WebhookEvent) =>
+  (z: ZObject, bundle: Bundle): Promise<ApiWebhook> => {
+    const body: WebhookRequestBody = { endpoint: bundle.targetUrl ?? '', events: [event] };
 
-  return response.data as ApiWebhook;
-};
+    return request<ApiWebhook>(z, '/webhooks', { method: 'POST', body });
+  };
 
 export const unsubscribeHook = async (z: ZObject, bundle: Bundle): Promise<UnsubscribeResult> => {
   const id = subscriptionOf(bundle)?.id;
-  const request: TryPostRequest = { url: apiUrl(`/webhooks/${id}`), method: 'DELETE', allowStatuses: [404] };
-  const response = await z.request(request);
+  const deletion: TryPostRequest = { url: apiUrl(`/webhooks/${id}`), method: 'DELETE', allowStatuses: [404] };
+  const response = await z.request(deletion);
 
   return { id, status: response.status };
 };
 
-export const latestPosts = async (z: ZObject, status?: string): Promise<ApiPost[]> => {
-  const response = await z.request({ url: apiUrl('/posts'), params: status ? { status } : {} });
+export const latestPosts = async (z: ZObject, filters: PostListParams = {}): Promise<ApiPost[]> => (await fetchPage<ApiPost>(z, '/posts', filters)).data;
 
-  return (response.data as Paginated<ApiPost>).data;
-};
+const onChannel = (post: Post, channel: string | undefined): boolean => !filled(channel) || post.channel_id === channel;
 
-const PAUSED_WEBHOOK_NOTE = ' If TryPost pauses the webhook after repeated failed deliveries, turn the Zap off and on again.';
-
-export const makePostHookTrigger = (options: {
-  key: string;
-  event: WebhookEvent;
-  noun?: string;
-  label: string;
-  description: string;
-  sampleStatus?: string;
-}) => ({
+export const makePostHookTrigger = (options: { key: string; event: WebhookEvent; label: string; description: string; sampleStatus?: PostStatus }) => ({
   key: options.key,
-  noun: options.noun ?? 'Post',
-  display: { label: options.label, description: `${options.description}${PAUSED_WEBHOOK_NOTE}` },
+  noun: 'Post',
+  display: { label: options.label, description: `${options.description} ${PAUSED_WEBHOOK_NOTE}` },
   operation: {
     type: 'hook' as const,
-    inputFields: [{ ...channelField, required: false, altersDynamicFields: false, helpText: 'Only posts on this channel. Leave empty for every channel.' }],
+    inputFields: [channelFilterField] satisfies InputField[],
     performSubscribe: subscribeHook(options.event),
     performUnsubscribe: unsubscribeHook,
-    perform: withInput(async (_z: ZObject, bundle: Bundle<ChannelFilterInput>): Promise<Post[]> => {
-      const body = verifiedBody<ApiPost>(bundle);
+    perform: withInput(async (_z: ZObject, bundle: Bundle<ChannelInput>): Promise<Post[]> => {
+      const data = deliveredData<ApiPost>(bundle, options.event);
 
-      if (!body || body.type !== options.event) {
+      if (!filled(data)) {
         return [];
       }
 
-      const post = normalizePost(body.data);
-      const channel = bundle.inputData.social_account_id;
+      const post = normalizePost(data);
 
-      if (channel && post.channel_id !== channel) {
-        return [];
-      }
-
-      return [post];
+      return onChannel(post, bundle.inputData.social_account_id) ? [post] : [];
     }),
-    performList: async (z: ZObject): Promise<Post[]> => (await latestPosts(z, options.sampleStatus)).map(normalizePost),
+    performList: withInput(async (z: ZObject, bundle: Bundle<ChannelInput>): Promise<Post[]> => {
+      const posts = await latestPosts(z, { status: options.sampleStatus, 'channels[]': bundle.inputData.social_account_id });
+
+      return posts.map(normalizePost);
+    }),
     sample: postSample,
   },
 });

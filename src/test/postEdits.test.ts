@@ -1,110 +1,94 @@
 import { describe, expect, it } from 'vitest';
 
-import { normalizePost } from '@/normalize.js';
-import { restPost } from '@/test/fixtures/posts.js';
-import { api, appTester, bundleWith } from '@/test/helpers.js';
 import { attachMedia, deletePost, updatePost } from '@/creates/postEdits.js';
+import { normalizePost } from '@/normalize.js';
+import { restPost } from '@/test/fixtures/api.js';
+import { api, appTester, bundleWith } from '@/test/helpers.js';
 import type { AttachMediaRequestBody, AttachMediaResponse, MediaFailure, PostRequestBody } from '@/types/post.js';
 
-describe('post edits', () => {
-  it('update sends only the filled fields', async () => {
-    const scope = api()
-      .put('/posts/p2', (body: PostRequestBody) => {
-        expect(body).toEqual({ content: 'New text', label_ids: ['l1'] });
-        return true;
-      })
+const failure: MediaFailure = { url: 'https://cdn.example.com/b.png', reason: 'download_failed', message: 'The file could not be downloaded.' };
+
+const attachReply = (attachedCount: number, failures: MediaFailure[]): AttachMediaResponse => ({
+  post: restPost,
+  attached_count: attachedCount,
+  failed_urls: failures.map((item) => item.url),
+  failures,
+});
+
+describe('Update Post', () => {
+  const { perform } = updatePost.operation;
+
+  it('sends only the filled fields and returns the post', async () => {
+    api()
+      .put('/posts/p2', { content: 'New text', label_ids: ['l1'] } satisfies PostRequestBody)
       .reply(200, restPost);
 
-    const result = await appTester(
-      updatePost.operation.perform,
-      bundleWith({ post_id: 'p2', content: 'New text', label_ids: ['l1'], media_urls: [], meta_json: '' }),
-    );
+    const result = await appTester(perform, bundleWith({ post_id: 'p2', content: 'New text', label_ids: ['l1'], media_urls: [], meta_json: '' }));
 
-    expect(scope.isDone()).toBe(true);
     expect(result).toEqual(normalizePost(restPost));
   });
 
-  it('update reschedules in UTC', async () => {
+  it('reschedules in UTC', async () => {
     api()
-      .put('/posts/p2', (body: PostRequestBody) => {
-        expect(body).toEqual({ status: 'scheduled', scheduled_at: '2026-12-10T15:00:00.000Z' });
-        return true;
-      })
+      .put('/posts/p2', { status: 'scheduled', scheduled_at: '2026-12-10T15:00:00.000Z' } satisfies PostRequestBody)
       .reply(200, restPost);
 
-    await appTester(
-      updatePost.operation.perform,
-      bundleWith({ post_id: 'p2', status: 'scheduled', schedule_mode: 'date', scheduled_at: '2026-12-10T12:00:00-03:00' }),
-    );
+    await appTester(perform, bundleWith({ post_id: 'p2', status: 'scheduled', schedule_mode: 'date', scheduled_at: '2026-12-10T12:00:00-03:00' }));
   });
 
-  it('delete returns the id', async () => {
+  it('moves into the queue with its network settings', async () => {
+    api()
+      .put('/posts/p2', { status: 'scheduled', queue: 'next', meta: { link: 'https://x.com' } } satisfies PostRequestBody)
+      .reply(200, restPost);
+
+    await appTester(perform, bundleWith({ post_id: 'p2', status: 'scheduled', schedule_mode: 'queue', queue: 'next', meta_json: '{"link":"https://x.com"}' }));
+  });
+});
+
+describe('Delete Post', () => {
+  it('returns the id', async () => {
     api().delete('/posts/p2').reply(204);
 
-    const result = await appTester(deletePost.operation.perform, bundleWith({ post_id: 'p2' }));
-
-    expect(result).toEqual({ id: 'p2', deleted: true });
+    expect(await appTester(deletePost.operation.perform, bundleWith({ post_id: 'p2' }))).toEqual({ id: 'p2', deleted: true });
   });
+});
 
-  it('attach media sends the URLs as objects', async () => {
+describe('Attach Media to Post', () => {
+  const { perform } = attachMedia.operation;
+
+  it('sends the filled URLs as objects', async () => {
     api()
-      .post('/posts/p2/media/from-url', (body: AttachMediaRequestBody) => {
-        expect(body).toEqual({ urls: [{ url: 'https://cdn.example.com/a.png' }] });
-        return true;
-      })
-      .reply(200, { post: restPost, attached_count: 1, failed_urls: [], failures: [] } satisfies AttachMediaResponse);
+      .post('/posts/p2/media/from-url', { urls: [{ url: 'https://cdn.example.com/a.png' }] } satisfies AttachMediaRequestBody)
+      .reply(200, attachReply(1, []));
 
-    const result = await appTester(
-      attachMedia.operation.perform,
-      bundleWith({ post_id: 'p2', media_urls: ['https://cdn.example.com/a.png'] }),
-    );
+    const result = await appTester(perform, bundleWith({ post_id: 'p2', media_urls: ['', 'https://cdn.example.com/a.png'] }));
 
     expect(result).toEqual({ ...normalizePost(restPost), attached_count: 1, failed_urls: [], failures: [] });
   });
 
-  it('attach media lists the URLs it could not add', async () => {
-    const failure: MediaFailure = { url: 'https://cdn.example.com/b.png', reason: 'download_failed', message: 'The file could not be downloaded.' };
+  it('lists the URLs it could not add', async () => {
+    api().post('/posts/p2/media/from-url').reply(200, attachReply(1, [failure]));
 
-    api()
-      .post('/posts/p2/media/from-url')
-      .reply(200, { post: restPost, attached_count: 1, failed_urls: [failure.url], failures: [failure] } satisfies AttachMediaResponse);
-
-    const result = await appTester(
-      attachMedia.operation.perform,
-      bundleWith({ post_id: 'p2', media_urls: ['https://cdn.example.com/a.png', failure.url] }),
-    );
+    const result = await appTester(perform, bundleWith({ post_id: 'p2', media_urls: ['https://cdn.example.com/a.png', failure.url] }));
 
     expect(result).toMatchObject({ attached_count: 1, failed_urls: [failure.url], failures: [failure] });
   });
 
-  it('attach media fails when no URL could be added', async () => {
-    const failure: MediaFailure = { url: 'https://cdn.example.com/b.png', reason: 'download_failed', message: 'The file could not be downloaded.' };
+  it('fails when no URL could be added', async () => {
+    api().post('/posts/p2/media/from-url').reply(200, attachReply(0, [failure]));
 
-    api()
-      .post('/posts/p2/media/from-url')
-      .reply(200, { post: restPost, attached_count: 0, failed_urls: [failure.url], failures: [failure] } satisfies AttachMediaResponse);
-
-    await expect(
-      appTester(attachMedia.operation.perform, bundleWith({ post_id: 'p2', media_urls: [failure.url] })),
-    ).rejects.toThrow(/https:\/\/cdn\.example\.com\/b\.png: The file could not be downloaded\./);
+    await expect(appTester(perform, bundleWith({ post_id: 'p2', media_urls: [failure.url] }))).rejects.toThrow(
+      /https:\/\/cdn\.example\.com\/b\.png: The file could not be downloaded\./,
+    );
   });
 
-  it('attach media skips empty URLs', async () => {
-    api()
-      .post('/posts/p2/media/from-url', (body: AttachMediaRequestBody) => {
-        expect(body).toEqual({ urls: [{ url: 'https://cdn.example.com/a.png' }] });
-        return true;
-      })
-      .reply(200, { post: restPost, attached_count: 1, failed_urls: [], failures: [] } satisfies AttachMediaResponse);
-
-    await appTester(attachMedia.operation.perform, bundleWith({ post_id: 'p2', media_urls: ['', 'https://cdn.example.com/a.png'] }));
+  it('refuses an empty list', async () => {
+    await expect(appTester(perform, bundleWith({ post_id: 'p2', media_urls: [''] }))).rejects.toThrow(/at least one media URL/);
   });
 
-  it('attach media refuses more than 10', async () => {
+  it('refuses more than 10', async () => {
     const urls = Array.from({ length: 11 }, (_, index) => `https://cdn.example.com/${index}.png`);
 
-    await expect(
-      appTester(attachMedia.operation.perform, bundleWith({ post_id: 'p2', media_urls: urls })),
-    ).rejects.toThrow(/at most 10/);
+    await expect(appTester(perform, bundleWith({ post_id: 'p2', media_urls: urls }))).rejects.toThrow(/at most 10/);
   });
 });

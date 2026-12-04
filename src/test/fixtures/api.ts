@@ -1,5 +1,6 @@
 import type { ApiIdea } from '@/types/idea.js';
 import type { ApiLabel } from '@/types/label.js';
+import type { ApiPostNote } from '@/types/note.js';
 import type { ApiPost } from '@/types/post.js';
 import type { ApiSocialAccount } from '@/types/socialAccount.js';
 
@@ -89,3 +90,13 @@ export const restIdea: ApiIdea = {
   created_at: '2026-12-03 10:00:00',
   updated_at: '2026-12-03 10:00:00',
 };
+
+export const restNote: ApiPostNote = {
+  id: 'n1',
+  post_id: 'p2',
+  body: 'Looks good',
+  author: { id: 'u1', name: 'Jane Cooper' },
+  created_at: '2026-12-03 10:00:00',
+};
+
+export const pendingPost: ApiPost = { ...restPost, id: 'p5', status: 'pending_approval', approval_requested_at: '2026-12-04 09:00:00' };
