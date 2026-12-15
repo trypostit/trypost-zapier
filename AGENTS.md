@@ -1,6 +1,6 @@
 # TryPost for Zapier
 
-A public [Zapier](https://zapier.com) integration for TryPost Cloud, built with the Zapier Platform CLI (`zapier-platform-core` / `zapier-platform-cli` 19.3, TypeScript, ES modules, Node 22). The design and the plan it was built from are in `docs/superpowers/`.
+A public [Zapier](https://zapier.com) integration for TryPost Cloud, built with the Zapier Platform CLI (`zapier-platform-core` / `zapier-platform-cli` 19.4, TypeScript, ES modules, Node 22). The design and the plan it was built from are in `docs/superpowers/`.
 
 ## Project structure
 

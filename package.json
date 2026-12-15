@@ -11,7 +11,7 @@
     "typecheck": "tsc -p tsconfig.typecheck.json"
   },
   "dependencies": {
-    "zapier-platform-core": "19.3.0"
+    "zapier-platform-core": "19.4.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
@@ -20,7 +20,7 @@
     "tsc-alias": "^1.9.12",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2",
-    "zapier-platform-cli": "^19.3.0"
+    "zapier-platform-cli": "^19.4.0"
   },
   "exports": "./dist/index.js",
   "type": "module",
